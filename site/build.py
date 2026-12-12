@@ -348,8 +348,8 @@ def footer() -> str:
 <div class="cols">
 <div class="me">
 <a class="by big" href="{BRAND_URL}">{art.ryops("mark")}<span>ry-ops</span></a>
-<p>I'm ry-ops. I build small things for hardware I own, write down how they work, and keep them in the open. Liner lives in <a href="{ORG_URL}">m5stack-lab</a>, where I keep my unofficial M5Stack projects. More of my work is at <a href="{BRAND_URL}">ry-ops.dev</a>.</p>
-<p>I generate this page from Liner's README, roadmap and firmware on every push to <code>main</code>, so it can't drift from the repository.</p>
+<p>Hi, I'm Ryan, and ry-ops is the name I make things under. I build small tools for gadgets I own and share them openly, so anyone can see how they work. Liner is one of my side projects for M5Stack devices, kept with the others in <a href="{ORG_URL}">m5stack-lab</a>. M5Stack makes the hardware, but it doesn't make Liner. You'll find more of my work at <a href="{BRAND_URL}">ry-ops.dev</a>.</p>
+<p>This page rebuilds itself from Liner's own instructions and code every time I make a change, so it always matches the latest version.</p>
 </div>
 {col("Project", project)}
 {col("Built on", upstream)}

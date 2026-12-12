@@ -229,6 +229,13 @@ Each new site meets every line, or says in its pull request why a line doesn't a
 - [ ] **FAQ answers are whole sentences.** Word for word from the README still, but each one reads
       on its own: no answer starts mid-sentence or with a lower-case word.
 
+- [ ] **The footer's about text names Ryan and reads for people who don't write code.** It opens
+      "Hi, I'm Ryan", says ry-ops is the name I make things under, says in plain words what the
+      project is and, for an outside org, who doesn't make it ("M5Stack makes the hardware, but it
+      doesn't make Liner"), and points to ry-ops.dev. No jargon: not "push to main", "drift",
+      "repository", "README", "firmware" or "in the open"; "rebuilds itself every time I make a
+      change" says the same thing. A test checks the name, the unofficial line and the banned words.
+
 ### Divergences (why some lines above don't apply)
 
 - **No releases page and no `feed.xml`.** Liner has no `CHANGELOG.md`. Its history is the README's
