@@ -73,6 +73,17 @@ button:disabled{opacity:.55}
 .nets li{display:flex;justify-content:space-between;align-items:center;padding:0 14px;min-height:48px;border-top:1px solid var(--line);cursor:pointer}
 .nets li:first-child{border-top:0}.nets li small{color:var(--muted)}
 .hint{color:var(--muted);font-size:13px;margin:8px 0 0}
+.srvs{list-style:none;margin:0;padding:0}
+.srvs li{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.srvs li:first-child{border-top:0;padding-top:2px}
+.srvs li div{flex:1;min-width:0}.srvs strong{display:block;overflow-wrap:anywhere}
+.srvs small{display:block;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.srvs button{width:auto;min-height:40px;margin:0;padding:0 14px;font-size:14px}
+.tag{flex-shrink:0;font-size:13px;font-weight:600;padding:6px 10px;border-radius:99px;background:var(--fill);color:var(--ok)}
+.tag.warn{color:var(--warn)}
+#found{margin-top:10px;padding:4px 12px;border:1px solid var(--line);border-radius:12px}
+#srvCard .tog{margin-top:6px}
+#addSrv{border-top:1px solid var(--line);margin-top:14px}
 details{border-top:1px solid var(--line)}details:first-of-type{border-top:0}
 summary{list-style:none;cursor:pointer;font-weight:600;min-height:52px;display:flex;align-items:center;justify-content:space-between}
 summary::-webkit-details-marker{display:none}
@@ -104,8 +115,8 @@ section[data-tab].on{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1
 section[data-tab] .card,.banner{margin:0}
 .banner{grid-column:1/-1}
 /* Settings: options with the QR code under it on the left, Wi-Fi on the right. */
-section[data-tab="settings"].on{grid-template-areas:"opt wifi" "qr wifi";grid-template-rows:auto 1fr}
-#optCard{grid-area:opt}#wifiCard{grid-area:wifi}#qrCard{grid-area:qr}
+section[data-tab="settings"].on{grid-template-areas:"srv wifi" "opt wifi" "qr wifi";grid-template-rows:auto auto 1fr}
+#srvCard{grid-area:srv}#optCard{grid-area:opt}#wifiCard{grid-area:wifi}#qrCard{grid-area:qr}
 #qrCard .qrs{justify-content:flex-start}
 #qrCard .qr{display:flex;align-items:center;gap:20px;max-width:none;text-align:left}
 #qrCard .qr img{width:150px;flex-shrink:0}
@@ -147,6 +158,23 @@ section[data-tab="now"].on{grid-template-columns:minmax(0,1fr)}
 </section>
 
 <section data-tab="settings">
+  <div class="card" id="srvCard"><h2>Volumio servers</h2>
+    <ul class="srvs" id="srvs"></ul>
+    <div class="tog"><div><strong>Auto-switch</strong><small>When the one in use stops answering, try the others, then search</small></div>
+      <label class="sw"><input type="checkbox" id="autoswitch" aria-label="Auto-switch"><span></span></label></div>
+    <button type="button" class="ghost" id="findBtn">Find Volumio on this network</button>
+    <ul class="srvs" id="found" hidden></ul>
+    <details id="addSrv"><summary>Add one by address</summary>
+      <form id="addForm">
+        <label for="sname">Name</label>
+        <input type="text" id="sname" autocomplete="off" maxlength="32" placeholder="ThinkPad">
+        <label for="shost">Address</label>
+        <input type="text" id="shost" autocomplete="off" autocapitalize="none" spellcheck="false" required placeholder="thinkpad.local or 172.20.10.4">
+        <p class="hint">Add <code>:port</code> if it isn't 3000.</p>
+        <button type="submit" id="addBtn">Add and use</button>
+      </form></details>
+  </div>
+
   <div class="card" id="optCard"><h2>Options</h2>
     <div class="tog"><div><strong>OTA updates</strong><small id="otaNote">Push firmware over Wi-Fi</small></div>
       <label class="sw"><input type="checkbox" id="ota" aria-label="OTA updates"><span></span></label></div>
@@ -165,7 +193,7 @@ section[data-tab="now"].on{grid-template-columns:minmax(0,1fr)}
     </form>
   </div>
 
-  <div class="card" id="wifiCard"><h2>Wi-Fi &amp; Volumio</h2>
+  <div class="card" id="wifiCard"><h2>Wi-Fi</h2>
     <form id="netForm">
       <button type="button" class="ghost" id="scanBtn" style="margin-top:0">Scan for networks</button>
       <ul class="nets" id="nets" hidden></ul>
@@ -173,8 +201,6 @@ section[data-tab="now"].on{grid-template-columns:minmax(0,1fr)}
       <input type="text" id="ssid" autocomplete="off" autocapitalize="none" spellcheck="false" required>
       <label for="pass">Wi-Fi password</label>
       <div class="pw"><input type="password" id="pass" placeholder="Leave blank to keep current" autocomplete="off"><button type="button" data-show="pass">Show</button></div>
-      <label for="vhost">Volumio host</label>
-      <input type="text" id="vhost" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="volumio.local">
       <button type="submit" id="netBtn">Save network</button>
     </form>
   </div>
@@ -185,7 +211,8 @@ section[data-tab="now"].on{grid-template-columns:minmax(0,1fr)}
 <section data-tab="help">
   <div class="card"><h2>Troubleshooting</h2>
     <details><summary>The screen isn't updating</summary><p>A full e-paper refresh takes 15&ndash;30 seconds and only happens when the track changes. A pause is normal, not a hang.</p></details>
-    <details><summary>The screen shows a QR code</summary><p>Liner couldn't reach Wi-Fi or Volumio. Scan the code with your phone to get back to this page. It keeps retrying on its own and returns to Now Playing once the network is back.</p></details>
+    <details><summary>The screen shows a QR code</summary><p>Liner couldn't reach Wi-Fi or Volumio. If you have more than one Volumio, hold the down button for 2 seconds to switch. Scan the code with your phone to get back to this page. It keeps retrying on its own and returns to Now Playing once the network is back.</p></details>
+    <details><summary>Switching Volumio servers</summary><p>Hold the device's down button for 2 seconds to move to the next saved server, or hold up for 2 seconds to search the network. You can also pick one in Settings. With Auto-switch on, Liner moves to another server by itself when the one in use stops answering.</p></details>
     <details><summary>No album art is showing</summary><p>Only Tidal's album art is fully verified so far. Local files and Spotify may not resolve art yet; playback info still works.</p></details>
     <details><summary>Wi-Fi won't connect</summary><p>Double-check the password. Press the device's top button any time to reopen this page over its own <code>Liner-Setup</code> Wi-Fi network.</p></details>
     <details><summary>Updating firmware over the air</summary><p>Turn on OTA updates in Settings, then run <code>pio run -t upload --upload-port liner.local</code></p></details>
@@ -271,21 +298,23 @@ function render(s){
 
   const b=$('banner');b.hidden=true;
   if(s.mode==='setup'){b.hidden=false;b.textContent='Liner isn’t on your Wi-Fi yet. Choose a network in Settings to finish setup.'}
-  else if(s.mode==='online'&&!s.volumio){b.hidden=false;b.textContent='Can’t reach Volumio at '+s.vhost+'. Check the host in Settings, or that Volumio is running.'}
+  else if(s.mode==='online'&&!s.volumio){b.hidden=false;b.textContent='Can’t reach '+s.vname+' at '+s.vhost+'. Pick another server in Settings, or check that Volumio is running.'}
 
   renderNowPlaying(s);
   renderQr(s);
+  renderServers(s);
+  $('autoswitch').checked=s.autoswitch;
 
   const rows=[['Network',s.ssid||'—'],['IP address',s.ip||'—']];
   if(s.mode==='online'){rows.push(['Address',s.hostname]);if(s.rssi!=null)rows.push(['Signal',signal(s.rssi),s.rssi+' dBm'])}
-  rows.push(['Volumio',s.vhost],['Firmware','v'+s.version],['Uptime',fmtUptime(s.uptime)]);
+  rows.push(['Volumio',s.vname,s.vhost],['Firmware','v'+s.version],['Uptime',fmtUptime(s.uptime)]);
   const ul=$('dev');ul.replaceChildren(...rows.map(([k,v,sub])=>{const li=el('li'),b=el('b',null,v);if(sub)b.append(el('small','sub',sub));li.append(el('span',null,k),b);return li}));
 
   $('ota').checked=s.ota;$('screensaver').checked=s.screensaver;
   $('otaNote').textContent=s.ota?(s.otaActive?'On: pio run -t upload --upload-port '+s.hostname:'On, starts once Liner is on Wi-Fi'):'Off: USB flashing only';
   if(!authEditing){$('auth').checked=s.auth}
   $('authNote').textContent=s.auth?'On: username liner':'Anyone on your network can open this page';
-  if(!formLoaded){formLoaded=true;$('ssid').value=s.savedSsid;$('vhost').value=s.vhost;
+  if(!formLoaded){formLoaded=true;$('ssid').value=s.savedSsid;
     if(s.mode==='setup'&&!location.hash)tab('settings')}
 }
 
@@ -296,12 +325,13 @@ async function poll(){
 
 async function setOption(key,input){
   const v=input.checked;input.disabled=true;
-  try{render(await api('/api/options',{[key]:v?'1':'0'}));toast((key==='ota'?'OTA updates ':'Screensaver ')+(v?'on':'off'))}
+  try{render(await api('/api/options',{[key]:v?'1':'0'}));toast(({ota:'OTA updates ',screensaver:'Screensaver ',autoswitch:'Auto-switch '})[key]+(v?'on':'off'))}
   catch(e){input.checked=!v;toast('Couldn’t save: '+e.message)}
   finally{input.disabled=false}
 }
 $('ota').onchange=e=>setOption('ota',e.target);
 $('screensaver').onchange=e=>setOption('screensaver',e.target);
+$('autoswitch').onchange=e=>setOption('autoswitch',e.target);
 
 function showAuthForm(on){authEditing=on;$('authForm').hidden=!on;$('pw1').value=$('pw2').value='';
   if(on){$('pw1Label').textContent=S&&S.auth?'New password':'Password';$('authBtn').textContent=S&&S.auth?'Change password':'Set password';$('pw1').focus()}}
@@ -347,7 +377,7 @@ $('netForm').onsubmit=async e=>{
   e.preventDefault();
   const btn=$('netBtn');btn.disabled=true;
   try{
-    const r=await api('/save',{ssid:$('ssid').value.trim(),password:$('pass').value,vhost:$('vhost').value.trim()});
+    const r=await api('/save',{ssid:$('ssid').value.trim(),password:$('pass').value});
     $('pass').value='';
     if(r.reconnecting){paused=true;
       $('banner').hidden=false;$('banner').textContent='Liner is joining “'+r.ssid+'”. Reconnect your phone to that network, then open http://liner.local';
@@ -355,6 +385,50 @@ $('netForm').onsubmit=async e=>{
     else{toast('Saved');poll()}
   }catch(err){toast('Couldn’t save: '+err.message)}
   finally{btn.disabled=false}
+};
+
+// Saved servers, like the Volumio app's device list. Rebuilt only when the
+// list, the one in use or its health changes, so taps aren't lost to a poll.
+function hostLabel(x){return x.port&&x.port!==3000?x.host+':'+x.port:x.host}
+function srvRow(name,sub,right){const li=el('li'),d=el('div');d.append(el('strong',null,name),el('small',null,sub));li.append(d,...right);return li}
+function btn(label,cls,fn){const b=el('button',cls,label);b.type='button';b.onclick=async()=>{b.disabled=true;try{await fn()}finally{b.disabled=false}};return b}
+async function srvCall(path,body,msg){
+  try{render(await api(path,body));if(msg)toast(msg)}catch(e){toast('Couldn’t save: '+e.message)}
+}
+function renderServers(s){
+  const ul=$('srvs'),key=JSON.stringify([s.servers,s.active,s.volumio,s.mode]);
+  if(ul.dataset.key===key)return;
+  ul.dataset.key=key;
+  ul.replaceChildren(...s.servers.map((x,i)=>{
+    if(i===s.active){
+      const down=s.mode==='online'&&!s.volumio;
+      return srvRow(x.name,hostLabel(x),[el('span','tag'+(down?' warn':''),down?'Not answering':'In use')]);
+    }
+    return srvRow(x.name,hostLabel(x),[
+      btn('Use',null,()=>srvCall('/api/servers/use',{i},'Switched to '+x.name)),
+      btn('Remove','ghost',async()=>{if(confirm('Remove '+x.name+'?'))await srvCall('/api/servers/remove',{i},'Removed')})]);
+  }));
+}
+$('findBtn').onclick=async()=>{
+  const b=$('findBtn'),list=$('found');b.disabled=true;b.textContent='Searching…';
+  try{
+    const r=await api('/api/discover',{});
+    list.replaceChildren(...r.found.map(f=>{
+      const inUse=S&&f.saved===S.active;
+      return srvRow(f.name,hostLabel(f)+(f.ip&&f.ip!==f.host?' · '+f.ip:''),[inUse?el('span','tag','In use'):
+        btn('Use',null,()=>srvCall('/api/servers/add',{name:f.name,host:hostLabel(f),use:'1'},'Switched to '+f.name))]);
+    }));
+    list.hidden=!r.found.length;
+    if(!r.found.length)toast('No Volumio found on '+r.ssid);
+  }catch(e){toast('Search failed: '+e.message)}
+  finally{b.disabled=false;b.textContent='Search again'}
+};
+$('addForm').onsubmit=async e=>{
+  e.preventDefault();$('addBtn').disabled=true;
+  try{render(await api('/api/servers/add',{name:$('sname').value.trim(),host:$('shost').value.trim(),use:'1'}));
+    $('sname').value=$('shost').value='';$('addSrv').open=false;toast('Added. Liner is switching to it')}
+  catch(err){toast('Couldn’t add: '+err.message)}
+  finally{$('addBtn').disabled=false}
 };
 
 tab(location.hash.slice(1));

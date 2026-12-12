@@ -59,7 +59,7 @@ STAR = art.STAR
 # Each README section maps to the question it answers and its anchor on the page. A README section
 # that isn't listed here fails the build, so a new section can't silently go missing.
 QUESTIONS = {
-    "What's new in v1.9": ("new", "What's new in Liner 1.9?"),
+    "What's new in v1.10": ("new", "What's new in Liner 1.10?"),
     "Built for Volumio 4": ("volumio", "Which Volumio does Liner work with?"),
     "The dashboard": ("dashboard", "What's on Liner's dashboard?"),
     "One track change, end to end": ("timing", "How long does a track change take?"),
@@ -492,14 +492,14 @@ def timing_band() -> str:
 
 
 def new_band() -> str:
-    aid, q = QUESTIONS["What's new in v1.9"]
+    aid, q = QUESTIONS["What's new in v1.10"]
     tag, items = S.whatsnew()
     lis = "".join(
         f'<li><span class="ver">{html.escape(ver)}</span><div><h3>{html.escape(t)}</h3><p>{inline(sentence(c))}</p></div></li>'
         for t, ver, c in items)
     return band(aid, q, 4, f"What's new in {tag}",
-                f'<p class="answer">Covers that are ready before the track changes, and a dashboard that leads while '
-                f'the paper follows. Liner is at {html.escape(S.version())}; here is what each recent release brought.</p>'
+                f'<p class="answer">Switching between Volumio servers from the buttons or the dashboard, and finding '
+                f'Volumio on the network you\'re on. Liner is at {html.escape(S.version())}; here is what each recent release brought.</p>'
                 f'<ul class="changes">{lis}</ul>')
 
 
@@ -596,10 +596,10 @@ def controls_band() -> str:
         f'<tr><th scope="row">{html.escape(b)}</th><td>{html.escape(g)}</td><td>{inline(p)}</td><td>{inline(h) or "—"}</td></tr>'
         for b, g, p, h in S.controls())
     body = (
-        '<p class="answer">Up skips forward, down skips back, and the top button starts setup. Holding the top '
-        'button for 5 s removes the dashboard password.</p>'
+        '<p class="answer">Up skips forward, down skips back, and the top button starts setup. Hold up for 2 s '
+        'to find Volumio, down for 2 s to switch servers, and the top button for 5 s to remove the dashboard password.</p>'
         '<table class="tbl"><caption class="sr">Liner\'s buttons</caption>'
-        '<thead><tr><th scope="col">Button</th><th scope="col">GPIO</th><th scope="col">Press</th><th scope="col">Hold 5 s</th></tr></thead>'
+        '<thead><tr><th scope="col">Button</th><th scope="col">GPIO</th><th scope="col">Press</th><th scope="col">Hold</th></tr></thead>'
         f'<tbody>{rows}</tbody></table>'
         f'<p class="aside">{inline(S.controls_note())}</p>'
     )
@@ -669,7 +669,7 @@ def howtos() -> list[dict]:
         ("Flash over USB", "Hold the PaperColor's reset button while it's connected over USB, then run pio run -t upload."),
         ("Boot it", "Press the power button once after flashing to boot the new firmware."),
         ("Set it up from your phone", f"Scan the QR codes on the screen, or join {S.setup_ap()} and browse to "
-                                      f"{S.setup_ip()}, then pick your network and Volumio host."),
+                                      f"{S.setup_ip()}, then pick your network. Hold the up button for 2 s to find Volumio."),
     ]
     return [{
         "@type": "HowTo", "@id": SITE + "#howto-setup", "name": "Set up Liner on an M5Stack PaperColor",
