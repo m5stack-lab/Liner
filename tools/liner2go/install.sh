@@ -148,7 +148,7 @@ for n in MEM_MIB CPUS DISK_GB HOST_PORT; do
   [[ ${!n} =~ ^[0-9]+$ ]] || die "$n must be a number"
 done
 (( HOST_PORT >= 1024 )) || die "--host-port must be 1024 or higher (the VM runs unprivileged)"
-(( HOST_PORT == 3000 )) || warn "Liner always polls port 3000; with --host-port $HOST_PORT only browsers and apps given the port will find Volumio"
+(( HOST_PORT == 3000 )) || warn "Liner before v1.10 only polls port 3000; v1.10+ picks up port $HOST_PORT from its network search, or add it as host:$HOST_PORT"
 [[ $MDNS_NAME =~ ^[A-Za-z0-9\ ._-]+$ ]] || die "--mdns-name: letters, digits, space . _ - only"
 [[ $IMAGE_URL =~ ^https:// ]] || die "--image-url must be https"
 
@@ -482,7 +482,8 @@ do_status() {
   else
     info "Volumio:   not answering on port $HOST_PORT"
   fi
-  info "For Liner: Volumio host $host  (port $HOST_PORT)"
+  if (( HOST_PORT == 3000 )); then info "For Liner: Volumio server $host"; else info "For Liner: Volumio server $host:$HOST_PORT"; fi
+  (( PUBLISH_MDNS )) && info "           (or 'Find Volumio on this network' in Liner's dashboard finds '$MDNS_NAME')"
   info "Web UI:    http://$host:$HOST_PORT"
   info "IPs now:   $(hostname -I 2>/dev/null | xargs || echo unknown)  (iPhone hotspot hands out 172.20.10.x)"
   if command -v wpctl >/dev/null; then
@@ -553,8 +554,9 @@ main() {
 Next:
   1. Open http://$(hostname).local:$HOST_PORT and run Volumio's first-run wizard.
      Output device: pick the "HDA Intel" card. Tidal needs a MyVolumio plan.
-  2. In Liner's Settings, join the iPhone hotspot and set the Volumio
-     host to $(hostname).local (Liner polls port 3000).
+  2. Join Liner to the iPhone hotspot. In its dashboard, under Volumio
+     servers, use "Find Volumio on this network" (finds "$MDNS_NAME") or
+     add $(hostname).local by address.
   3. Pair your Bluetooth speaker in KDE (System Settings > Bluetooth);
      the VM's sound follows the laptop's default output.
   Day to day: $0 start | stop | status

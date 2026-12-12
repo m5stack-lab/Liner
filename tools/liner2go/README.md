@@ -19,7 +19,7 @@ chmod +x install.sh
 ./install.sh status        # the host/port to give Liner
 ```
 
-Then open `http://<laptop>.local:3000`, run Volumio's first-run wizard, pick the **HDA Intel** output, and sign in to MyVolumio for Tidal (paid plan). In Liner's Settings, join the hotspot and set **Volumio host** to `<laptop>.local`.
+Then open `http://<laptop>.local:3000`, run Volumio's first-run wizard, pick the **HDA Intel** output, and sign in to MyVolumio for Tidal (paid plan). Join Liner to the hotspot, then in its dashboard under **Volumio servers** use **Find Volumio on this network** (it shows up as `liner2go`) or **Add one by address** with `<laptop>.local`. With Liner's auto-switch on, it falls back to this server when your home Volumio isn't reachable.
 
 Day to day: `./install.sh start`, `./install.sh stop`, `./install.sh status`.
 
@@ -31,7 +31,7 @@ Day to day: `./install.sh start`, `./install.sh stop`, `./install.sh status`.
 | `-y`, `--yes` | off | Answer yes to every prompt |
 | `--image-url URL` | Volumio 4.262 x86 zip | Different Volumio image (https only) |
 | `--mem MIB` / `--cpus N` / `--disk GB` | 1024 / 2 / 16 | VM size |
-| `--host-port N` | 3000 | Laptop port forwarded to Volumio's 3000. Liner always polls 3000 (`VOLUMIO_PORT` in `include/config.h`), so keep the default for Liner |
+| `--host-port N` | 3000 | Laptop port forwarded to Volumio's 3000. Liner v1.10+ picks the port up from its network search, or add the server as `host:port`; older Liner polls 3000 only |
 | `--net slirp\|passt` | slirp | User-mode network backend |
 | `--audio pipewire\|pulseaudio\|none` | pipewire | VM sound backend |
 | `--uefi` | off | Boot with OVMF instead of BIOS |
@@ -55,7 +55,7 @@ Nothing else on the system is touched: no bridges, no iptables/nftables rules, n
 ## How it works, and why
 
 - **Session-mode VM.** QEMU runs as you, not as `libvirt-qemu`. That's what lets it join your PipeWire session, so the VM's sound card plays to whatever KDE's default output is. Pair the Bluetooth speaker in KDE and the VM follows it; nothing Bluetooth runs inside the VM.
-- **User-mode NAT with a port forward.** Bridging doesn't work over Wi-Fi client links like a hotspot, so the VM sits behind QEMU's own NAT and port 3000 on every laptop address forwards to it. When the hotspot hands out a new IP, nothing needs changing. Liner uses the `.local` name that Avahi already announces for the laptop.
+- **User-mode NAT with a port forward.** Bridging doesn't work over Wi-Fi client links like a hotspot, so the VM sits behind QEMU's own NAT and port 3000 on every laptop address forwards to it. When the hotspot hands out a new IP, nothing needs changing. Liner uses the `.local` name that Avahi already announces for the laptop, which is also what its network search saves.
 - **Disk.** Volumio's x86 image is used directly as the VM's SATA disk (converted to qcow2 and grown to 16 GB), the same approach as the Volumio community's Proxmox guide.
 
 ## Uninstall
@@ -80,7 +80,7 @@ Not tested, because the sandbox has no KVM and couldn't download Volumio's image
 
 - Volumio actually booting from the image in this VM, and its first-boot resize.
 - Real sound to a Bluetooth speaker (PipeWire routing via WirePlumber).
-- Liner polling over a real iPhone hotspot.
+- Liner finding and polling it over a real iPhone hotspot.
 - Whether the Volumio phone app lists the mDNS-announced device.
 - `--net passt` start (Ubuntu's AppArmor has had passt issues) and `--uefi` boot.
 
@@ -89,4 +89,4 @@ Not tested, because the sandbox has no KVM and couldn't download Volumio's image
 - Start the VM from your desktop session. With `--audio pipewire`, QEMU refuses to start if PipeWire isn't running for you.
 - Tidal through Volumio needs a paid MyVolumio plan, and streams over the hotspot's cellular data.
 - Volumio's image URL is pinned to 4.262 (from Volumio's Get Started page, December 2026); Volumio publishes no checksum for it, so only the zip's own CRCs are checked. Pass `--image-url` for a newer build.
-- The Avahi announcement uses Volumio's own `_Volumio._tcp` service, so anything that discovers Volumio players can find this one too. Nothing here depends on that.
+- Volumio announces itself as `_Volumio._tcp`, but that announcement stays inside the VM's NAT. The Avahi file announces it again from the laptop, with the laptop's `.local` name, the forwarded port and `volumioName`, which is what Liner v1.10's server search reads. Without it (`--no-mdns`), add the server to Liner by address.
