@@ -322,6 +322,16 @@ class Site(unittest.TestCase):
             for name in ("llms.txt", "llms-full.txt", "liner.json"):
                 self.assertNotIn("licen", (self.out / name).read_text().lower(), name)
 
+    def test_footer_about_is_plain(self):
+        """The footer's about text names Ryan and reads for people who don't write code."""
+        about = self.html.split('<div class="me">', 1)[1].split("</div>", 1)[0]
+        text = re.sub(r"<[^>]+>", "", about)
+        self.assertIn("I'm Ryan", text)
+        self.assertIn("ry-ops.dev", text)
+        self.assertIn("doesn't make Liner", text, "the unofficial note is plain in the footer too")
+        for word in ("push", "main", "drift", "repository", "repo", "README", "firmware", "commit", "deploy", "in the open"):
+            self.assertNotRegex(text, rf"\b{re.escape(word)}\b", f"footer about uses jargon: {word!r}")
+
     def test_copy_says_i(self):
         for name, page in self.pages.items():
             hits = re.findall(r"\b(we|We|our|Our|us|We're|we're)\b", page.visible)
