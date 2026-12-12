@@ -1,0 +1,209 @@
+/* Liner's own accent and the few layout pieces the shared stylesheet doesn't cover.
+   One accent per project (ry-ops house rule): Spectra blue, the blue ink in Liner's README art.
+   No animation lives here: motion is the SMIL in the SVG (begin="indefinite"), started by site.js. */
+:root{
+  --accent:light-dark(#2f5aa8,#7fa4ee);
+  --accent-ink:light-dark(#24498c,#a9c2f5);
+  --accent-wash:light-dark(#dfe7f5,#1c2638);
+}
+
+/* The maker line under the hero facts: ry-ops, in m5stack-lab, unofficial. */
+.facts{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:900px){.facts{grid-template-columns:repeat(2,minmax(0,1fr))}.facts li:nth-child(n){padding-left:0;border-right:0}}
+.lab{display:flex;align-items:flex-start;gap:10px;margin:22px 0 0;font-size:14.5px;color:var(--stone)}
+.lab .mark{width:18px;height:20px;color:var(--ink);flex:none;margin-top:1px}
+.lab a{color:var(--ink)}
+
+/* Cards: Liner has eight features, two rows of four. */
+@media (max-width:900px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cards li:nth-child(odd){padding-left:0;border-left:0}.cards li:nth-child(even){padding-left:22px;border-left:1px solid var(--rule)}}
+@media (max-width:520px){.cards{grid-template-columns:minmax(0,1fr)}.cards li,.cards li:nth-child(even){padding-left:0;border-left:0}}
+
+/* What's new: one row per change, its release tag on the left. */
+.changes{list-style:none;margin:30px 0 0;padding:0}
+.changes>li{display:grid;grid-template-columns:86px minmax(0,1fr);gap:4px 20px;padding:20px 0;border-top:1px solid var(--rule)}
+.changes .ver{font:600 13px/1.6 var(--mono);color:var(--accent-ink)}
+.changes h3{margin:0 0 6px;font-size:19px}
+.changes p{margin:0;color:var(--ink2)}
+
+/* Plain lists and the spec sheet */
+.plainlist{margin:16px 0 0;padding-left:1.2rem;display:grid;gap:.7rem;color:var(--ink2);max-width:75ch}
+.todo{margin:22px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem 2.2rem}
+.todo li{position:relative;padding-left:1.6rem;color:var(--ink2)}
+.todo li::before{content:"";position:absolute;left:0;top:.3em;width:.95rem;height:.95rem;border:1.6px solid var(--stone);border-radius:4px}
+@media (max-width:800px){.todo{grid-template-columns:minmax(0,1fr)}}
+.spec{margin:26px 0 0;border-top:1px solid var(--ink)}
+.spec>div{display:grid;grid-template-columns:160px minmax(0,1fr);gap:4px 20px;padding:14px 0;border-bottom:1px solid var(--rule)}
+.spec dt{font:600 12px/1.8 var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--stone)}
+.spec dd{margin:0}
+@media (max-width:520px){.spec>div,.changes>li{grid-template-columns:minmax(0,1fr)}}
+.warn.note{border-style:dashed}
+.tbl tfoot th,.tbl tfoot td{font-weight:650;border-bottom:0;border-top:1px solid var(--ink)}
+
+/* Shipped ticks (security guards, dashboard layouts) */
+.ticks{list-style:none;margin:1.2rem 0 1.5rem;padding:0;display:grid;gap:.6rem;max-width:80ch}
+.ticks li{position:relative;padding-left:1.8rem;color:var(--ink2)}
+.ticks li::before{content:"";position:absolute;left:0;top:.15em;width:1.1rem;height:1.1rem;
+  border-radius:50%;background:var(--accent);
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round' d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E") center/70% no-repeat;
+          mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round' d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E") center/70% no-repeat}
+
+/* Screens: a radiogroup that puts a screen on the PaperColor, and the same five as a list that
+   reads in full without JavaScript. With the script, the list shows only the chosen screen's note. */
+.picker{display:none;flex-wrap:wrap;gap:8px;margin:26px 0 0}
+html.js .picker{display:flex}
+.picker button{font:500 14px/1 var(--sans);padding:10px 14px;min-height:40px;border-radius:999px;border:1px solid var(--rule);
+  background:var(--panel);color:var(--ink2);cursor:pointer}
+.picker button:hover{border-color:var(--ink);color:var(--ink)}
+.picker button[aria-checked=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.picker button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.screenlist{margin:22px 0 0}
+.screenlist>div{padding:12px 0;border-top:1px solid var(--rule)}
+.screenlist dt{font-weight:650}
+.screenlist dd{margin:4px 0 0;color:var(--ink2)}
+html.js .screenlist>div:not(.on){display:none}
+html.js .screenlist>div.on{border-top:0;padding-top:0}
+.routeart.device{margin-top:8px;max-width:460px;justify-self:center;width:100%}
+
+/* --- Scene paint ------------------------------------------------------------------------------
+   The SVG scenes (site/art.py) are drawn with class names; this is their paint. Real objects keep
+   their own colours in both themes: the PaperColor is white plastic, its panel is paper and the six
+   inks are fixed, the dashboard wears its own light theme (Liner's web_ui.h), a phone is a phone.
+   Labels, links and marks ride the page's tokens. */
+.art{font-family:var(--sans)}
+/* The shared stylesheet sets transform-box:fill-box for other sites' CSS keyframes. Liner's scenes
+   move only with SMIL and place things with SVG transform attributes, which fill-box would anchor to
+   each group's bounding box instead of the user-space origin (a scaled cover lands in the wrong
+   place in real browsers; librsvg ignores it, so only a browser check catches it). */
+.art g,.art path,.art rect{transform-box:view-box}
+.art .bg{fill:transparent}
+.art .shadow{fill:#000;opacity:.14}
+
+/* The M5Stack PaperColor */
+.art .pc .body{fill:#f3f2ee;stroke:#cfcfca;stroke-width:2}
+.art .pc .btn{fill:#9a9a95}
+.art .pc .btn.side{fill:#cfcfca}
+.art .devlabel{font:600 12px var(--sans);letter-spacing:4px;fill:#a3a39e}
+.art .pc .bezel{fill:#e2e2de}
+.art .ep{fill:#f4f2ec}
+.art .dith{fill:url(#dither);pointer-events:none}
+.art .ept{font-family:var(--sans);fill:#1a1a1a;font-weight:500}
+.art .ept.b{font-weight:700}
+.art .ept.dim{fill:#3d3d3d}
+.art .ept.c{text-anchor:middle}
+.art .qrbg{fill:#fff}
+.art .qrm{fill:#1a1a1a}
+
+/* Volumio 4, as a card */
+.art .vbox{fill:var(--panel);stroke:var(--rule)}
+.art .vhead{font:700 15px var(--sans);fill:var(--ink)}
+.art .vhost{font:500 12px var(--mono);fill:var(--stone)}
+.art .vtitle{font:650 15px var(--sans);fill:var(--ink)}
+.art .vartist{font:400 13px var(--sans);fill:var(--stone)}
+.art .vtrack{fill:var(--rule)}
+.art .vfill{fill:var(--accent)}
+
+/* Phones and the dashboard, in its own light theme */
+.art .pbody{fill:#1c1c1e}
+.art .pscreen{fill:#f5f4f0}
+.art .dhead{font:700 12px var(--sans);fill:#1a1a19}
+.art .dhead.big{font-size:17px}
+.art .dhost{font:500 9px var(--mono);fill:#6b6a65}
+.art .dtitle{font:700 11px var(--sans);fill:#1a1a19}
+.art .dtitle.big{font-size:17px}
+.art .dartist{font:400 10px var(--sans);fill:#6b6a65}
+.art .dmeta{font:700 10px var(--sans);fill:#1a1a19}
+.art .pill rect{fill:#fff;stroke:#e4e2dc}
+.art .pill text{font:600 10px var(--sans);fill:#1a1a19}
+.art .pill.ok circle{fill:#2f7d4f}
+.art .pill.warn circle{fill:#b4561c}
+.art .pill.warn rect{fill:#fbeee4;stroke:#efcfb6}
+.art .dline{stroke:#e4e2dc;fill:none}
+.art .dtab{font:600 10px var(--sans);fill:#6b6a65}
+.art.dash .dtab,.art.dash .dartist{font-size:12px}
+.art .dtab.on{fill:#1a1a19}
+.art .tabbar{fill:#1a1a19}
+.art .row{fill:#fff;stroke:#e4e2dc}
+.art .row.on{stroke:#2f7d4f;stroke-width:1.5}
+.art .rowt{font:500 10px var(--sans);fill:#1a1a19}
+.art .rowt.big{font-size:13px}
+.art .field{fill:#fff;stroke:#d6d4cd}
+.art .fieldt{font:500 9px var(--mono);fill:#6b6a65}
+.art .save{fill:#1a1a19}
+.art .savet{font:600 11px var(--sans);fill:#fff}
+.art .switch{fill:#d6d4cd}
+.art .switch.on{fill:#2f7d4f}
+.art .knob{fill:#fff}
+
+/* Requests, pulses and the timeline ticks */
+.art .link{fill:none;stroke:var(--stone);stroke-width:1.6;stroke-dasharray:4 5}
+.art .link.lan{stroke:var(--accent)}
+.art .link.out{stroke:var(--ink2);stroke-dasharray:none;stroke-width:1.4}
+.art .link.faint{stroke:var(--rule);stroke-dasharray:3 4}
+.art .pulse{fill:var(--accent)}
+.art .cap{font:500 13px var(--sans);fill:var(--stone)}
+.art .cap.mono{font:500 12.5px var(--mono);fill:var(--ink2)}
+.art .tickline{stroke:var(--rule);stroke-width:2;fill:none}
+.art .tickring{fill:var(--bg);stroke:var(--rule);stroke-width:2}
+.art .tickdot{fill:var(--accent)}
+.art .tickval{font:650 15px var(--mono);fill:var(--accent-ink)}
+.art .ticklabel{font:500 13px var(--sans);fill:var(--stone)}
+
+/* Timing bars: five steps, five tones of the page's ink and accent */
+.art .barver{font:650 15px var(--mono);fill:var(--ink)}
+.art .seg.notice{fill:var(--clay2)}
+.art .seg.download{fill:#c8a43a}
+.art .seg.decode{fill:var(--stone)}
+.art .seg.send{fill:var(--ink2)}
+.art .seg.refresh{fill:var(--accent)}
+.art .seglabel{font:600 13px var(--sans);fill:var(--bg)}
+.art .seglabel.notice{fill:var(--ink)}
+.art .segsmall{font:600 12px var(--mono);fill:var(--stone)}
+.art .segzero{font:500 12px var(--mono);fill:var(--stone)}
+.art .bartotal{font:700 16px var(--mono);fill:var(--ink)}
+.art .dashmark{stroke:var(--ok);stroke-width:2;stroke-dasharray:3 3}
+.art .dashlabel{font:600 12.5px var(--sans);fill:var(--ok)}
+
+/* Cover cache */
+.art .lanelabel{font:650 13px var(--mono);text-transform:uppercase;letter-spacing:.06em;fill:var(--stone)}
+.art .slot{fill:var(--panel);stroke:var(--rule)}
+.art .slotnote{font:500 12px var(--sans);fill:var(--stone)}
+.art .slotnote.ok{fill:var(--ok)}
+.art .cachebox{fill:none;stroke:var(--accent);stroke-width:1.6;stroke-dasharray:6 5}
+
+/* How it works */
+.art .node rect{fill:var(--panel);stroke:var(--rule)}
+.art .node.chip rect{stroke:var(--accent);stroke-width:1.6}
+.art .boxtitle{font:700 14px var(--sans);fill:var(--ink)}
+.art .boxline{font:500 12px var(--mono);fill:var(--stone)}
+.art .loop{fill:none;stroke:var(--rule);stroke-width:2}
+.art .looptitle{font:650 12px var(--mono);text-transform:uppercase;letter-spacing:.06em;fill:var(--stone)}
+.art .loopdot{fill:var(--bg);stroke:var(--accent);stroke-width:1.6}
+.art .loopon{fill:var(--accent)}
+.art .looplabel{font:500 12.5px var(--sans);fill:var(--ink2)}
+
+/* Setup steps and dashboard notes */
+.art .stepn{font:650 22px var(--sans);fill:var(--accent)}
+.art .stephead{font:650 14px var(--sans);fill:var(--ink)}
+.art .stepsub{font:400 12.5px var(--sans);fill:var(--stone)}
+.art .notehead{font:700 20px var(--sans);fill:var(--ink)}
+.art .note{font:400 15px var(--serif);fill:var(--ink2)}
+/* phones: the narrow scenes are drawn 440 wide and shown at ~350, so their small type steps up */
+.art.narrow .tickval{font-size:18px}
+.art.narrow .ticklabel{font-size:16px}
+.art.narrow .cap{font-size:15px}
+@media (max-width:700px){
+  .tbl th[scope=row]{white-space:normal}
+  .tbl th,.tbl td{padding-right:10px}
+}
+.art.narrow .segsmall,.art.narrow .seglabel,.art.narrow .dashlabel{font-size:14px}
+.art.narrow .barver,.art.narrow .bartotal{font-size:17px}
+/* phones: the eight feature cards become compact rows, icon beside the words */
+@media (max-width:520px){
+  .cards li{display:grid;grid-template-columns:44px minmax(0,1fr);column-gap:14px;padding:16px 0}
+  .cards li .n{display:none}
+  .cards li .ico{grid-row:1/3;margin:2px 0 0}
+  .cards li h3{margin-top:0}
+  .cards li p{margin-bottom:0}
+}
+pre:has(>.copy){padding-right:86px}
