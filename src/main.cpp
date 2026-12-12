@@ -38,7 +38,7 @@
 #undef ECC_HIGH
 #undef LOCK_VERSION
 
-static const char* LINER_VERSION = "1.9.0";
+static const char* LINER_VERSION = "1.10.0";
 static const char* MDNS_HOSTNAME = "liner"; // also the OTA target: liner.local
 static const char* WEB_USER = "liner";      // username when the web password is on
 
@@ -88,6 +88,12 @@ void startWatchdog() {
 bool cachedPlaying = false;
 String cachedTitle, cachedArtist, cachedAlbum, cachedArtUrl, cachedMetaLine;
 
+// Set after each now-playing redraw: the queue position on screen. loop()
+// then calls prefetchNextArt() once the panel is idle. Skipped on shuffle,
+// where Volumio's next track isn't the next queue entry.
+bool prefetchPending = false;
+int prefetchPosition = -1;
+
 // ---------------------------------------------------------------------------
 // Wi-Fi + Volumio setup, and an always-on settings/status web page
 //
@@ -109,7 +115,10 @@ bool pendingReconnect = false; // set by handleSaveNetwork() when the network wa
 
 String savedSsid;
 String savedPassword;
+// The Volumio in use: a copy of the active entry in the saved server list
+// (see "Volumio servers" below), so the rest of the code reads it directly.
 String savedVolumioHost;
+uint16_t savedVolumioPort = VOLUMIO_PORT;
 bool otaEnabled = true;
 bool screensaverEnabled = true;
 bool webAuthEnabled = false;
@@ -136,11 +145,327 @@ static const uint32_t VOLUMIO_RETRY_MS = 30UL * 1000;
 int volumioFailures = 0;
 bool volumioReachable = false;
 
+// ---------------------------------------------------------------------------
+// Volumio servers
+//
+// Liner keeps a short list of Volumio servers in NVS (a home streamer, a
+// laptop running Volumio on the road, ...) and polls one of them, the active
+// one. Like the Volumio app's "Your Devices" picker, it can switch between
+// them: from the dashboard, by holding the down button, or on its own when
+// the active one stops answering (auto-switch). Servers are found on the
+// network by mDNS: Volumio advertises itself as _Volumio._tcp on port 3000,
+// with its device name in the volumioName TXT record.
+// ---------------------------------------------------------------------------
+
+struct VolumioServer {
+  String name;
+  String host; // hostname, name.local or IPv4 address
+  uint16_t port = VOLUMIO_PORT;
+};
+
+static const int MAX_SERVERS = 8;
+VolumioServer servers[MAX_SERVERS];
+int serverCount = 0;
+int activeServer = 0;
+bool autoSwitch = true;
+
+// Set by a hand-picked switch (button or dashboard), cleared once that server
+// answers. While set, auto-switch leaves it alone: if you pick a server that
+// isn't up yet, Liner says so instead of jumping straight back.
+bool pinnedByUser = false;
+uint32_t serverGen = 0;         // bumped on every switch
+bool forceRedraw = false;       // redraw on the next successful poll, same track or not
+uint32_t screenHoldUntil = 0;   // keep an info screen up until then (see holdScreen)
+uint32_t lastFailoverTry = 0;
+
+// While Volumio stays unreachable, auto-switch looks for another server this
+// often. Each look can block for several seconds (connect timeouts and a
+// 3 s mDNS query), so it's kept rare.
+static const uint32_t FAILOVER_RETRY_MS = 2UL * 60 * 1000;
+static const uint32_t PROBE_TIMEOUT_MS = 1500;
+// Info screens (server switched, search results) stay up at least this long
+// before now playing replaces them.
+static const uint32_t INFO_SCREEN_MS = 15UL * 1000;
+// Holding up or down this long acts on servers instead of skipping a track.
+static const uint32_t SERVER_HOLD_MS = 2000;
+
+String volumioBase() { return "http://" + savedVolumioHost + ":" + String(savedVolumioPort); }
+
+String hostPort(const VolumioServer& s) {
+  return s.port == VOLUMIO_PORT ? s.host : s.host + ":" + String(s.port);
+}
+
+// Hosts go straight into request URLs, so only plain hostnames and IPv4
+// addresses are accepted: letters, digits, dots, hyphens and underscores.
+bool validHost(const String& h) {
+  if (h.length() == 0 || h.length() > 253) return false;
+  for (size_t i = 0; i < h.length(); i++) {
+    char c = h[i];
+    if (!(isalnum((unsigned char)c) || c == '.' || c == '-' || c == '_')) return false;
+  }
+  return true;
+}
+
+// "host", "host:port", or the same pasted as a URL ("http://host:3000/").
+bool parseHostPort(String in, String& host, uint16_t& port) {
+  in.trim();
+  if (in.startsWith("http://")) in = in.substring(7);
+  int slash = in.indexOf('/');
+  if (slash >= 0) in = in.substring(0, slash);
+  port = VOLUMIO_PORT;
+  int colon = in.indexOf(':');
+  if (colon >= 0) {
+    long p = in.substring(colon + 1).toInt();
+    if (p < 1 || p > 65535) return false;
+    port = (uint16_t)p;
+    in = in.substring(0, colon);
+  }
+  host = in;
+  return validHost(host);
+}
+
+// Display names come from the user or from the network (mDNS TXT records),
+// so they're trimmed, kept short and stripped of control characters. The
+// dashboard inserts them as text, and the panel fonts only draw ASCII.
+String cleanName(const String& in, const String& fallback) {
+  String out;
+  for (size_t i = 0; i < in.length() && out.length() < 32; i++) {
+    char c = in[i];
+    if (c >= 0x20 && c < 0x7f) out += c;
+  }
+  out.trim();
+  return out.length() ? out : fallback;
+}
+
+int findServer(const String& host, uint16_t port) {
+  for (int i = 0; i < serverCount; i++)
+    if (servers[i].host.equalsIgnoreCase(host) && servers[i].port == port) return i;
+  return -1;
+}
+
+void saveServers() {
+  JsonDocument d;
+  JsonArray a = d.to<JsonArray>();
+  for (int i = 0; i < serverCount; i++) {
+    JsonObject o = a.add<JsonObject>();
+    o["n"] = servers[i].name;
+    o["h"] = servers[i].host;
+    if (servers[i].port != VOLUMIO_PORT) o["p"] = servers[i].port;
+  }
+  String out;
+  serializeJson(d, out);
+  prefs.begin("liner", false);
+  prefs.putString("servers", out);
+  prefs.putInt("srvActive", activeServer);
+  prefs.putBool("autoswitch", autoSwitch);
+  // Older firmware only reads "vhost", so a downgrade keeps the server in use.
+  prefs.putString("vhost", servers[activeServer].host);
+  prefs.end();
+}
+
+// Called from loadSettings() with prefs open read-only. The first boot of
+// this version turns the single saved "vhost" into a one-entry list.
+void loadServers() {
+  serverCount = 0;
+  if (prefs.isKey("servers")) {
+    JsonDocument d;
+    if (!deserializeJson(d, prefs.getString("servers", "[]"))) {
+      for (JsonObject o : d.as<JsonArray>()) {
+        if (serverCount >= MAX_SERVERS) break;
+        String host = o["h"] | "";
+        uint16_t port = o["p"] | (int)VOLUMIO_PORT;
+        if (!validHost(host) || findServer(host, port) >= 0) continue;
+        servers[serverCount].host = host;
+        servers[serverCount].port = port;
+        servers[serverCount].name = cleanName(o["n"] | "", host);
+        serverCount++;
+      }
+    }
+  }
+  if (serverCount == 0) {
+    String host = prefs.getString("vhost", VOLUMIO_HOST_DEFAULT);
+    uint16_t port = VOLUMIO_PORT;
+    if (!parseHostPort(host, host, port)) host = VOLUMIO_HOST_DEFAULT;
+    servers[0].host = host;
+    servers[0].port = port;
+    servers[0].name = "Volumio";
+    serverCount = 1;
+  }
+  int active = prefs.getInt("srvActive", 0);
+  activeServer = (active >= 0 && active < serverCount) ? active : 0;
+  autoSwitch = prefs.getBool("autoswitch", true);
+  savedVolumioHost = servers[activeServer].host;
+  savedVolumioPort = servers[activeServer].port;
+}
+
+// Returns the entry's index, or -1 when the list is full. An existing entry
+// with the same host and port is reused and takes the new name.
+int addServer(const String& name, const String& host, uint16_t port) {
+  int i = findServer(host, port);
+  if (i < 0) {
+    if (serverCount >= MAX_SERVERS) return -1;
+    i = serverCount++;
+    servers[i].host = host;
+    servers[i].port = port;
+  }
+  servers[i].name = cleanName(name, host);
+  return i;
+}
+
+// Makes a saved server the one Liner polls. Never draws: web handlers call it
+// too, and the next successful poll redraws now playing (forceRedraw).
+void setActiveServer(int i, bool byUser) {
+  if (i < 0 || i >= serverCount) return;
+  activeServer = i;
+  savedVolumioHost = servers[i].host;
+  savedVolumioPort = servers[i].port;
+  saveServers();
+  pinnedByUser = byUser;
+  serverGen++;
+  volumioFailures = 0;
+  volumioReachable = false;
+  lastPollTime = 0;
+  lastFailoverTry = millis();
+  cachedPlaying = false;
+  prefetchPending = false;
+  forceRedraw = true;
+  Serial.printf("Volumio server -> %s (%s)%s\n", servers[i].name.c_str(), hostPort(servers[i]).c_str(),
+                byUser ? ", picked by hand" : "");
+}
+
+bool removeServer(int i) {
+  if (i < 0 || i >= serverCount || i == activeServer || serverCount < 2) return false;
+  for (int k = i; k < serverCount - 1; k++) servers[k] = servers[k + 1];
+  servers[--serverCount] = VolumioServer();
+  if (activeServer > i) activeServer--;
+  saveServers();
+  return true;
+}
+
+// One quick getState: does a Volumio answer there right now?
+bool probeServer(const VolumioServer& s) {
+  // Clients before HTTPClient: see the note in fetchAlbumArt().
+  WiFiClient client;
+  HTTPClient http;
+  if (!http.begin(client, "http://" + s.host + ":" + String(s.port) + "/api/v1/getState")) return false;
+  http.setConnectTimeout(PROBE_TIMEOUT_MS);
+  http.setTimeout(PROBE_TIMEOUT_MS);
+  int code = http.GET();
+  http.end();
+  feedWatchdog();
+  Serial.printf("Probe %s -> HTTP %d\n", hostPort(s).c_str(), code);
+  return code == HTTP_CODE_OK;
+}
+
+struct FoundServer {
+  String name, host, ip;
+  uint16_t port = VOLUMIO_PORT;
+};
+static const int MAX_FOUND = 8;
+
+// mDNS search for Volumio on the current network. Blocks for about 3 s (the
+// query time ESPmDNS uses). A server is kept by its .local name when it has
+// one, so it still resolves after its IP changes (a phone hotspot hands out
+// a new one now and then), and by its IP otherwise. Never draws and never
+// serves the web server, so a web handler can call it.
+int discoverVolumio(FoundServer* out, int maxOut) {
+  if (inSetupMode || WiFi.status() != WL_CONNECTED) return 0;
+  feedWatchdog();
+  int n = MDNS.queryService("Volumio", "tcp");
+  feedWatchdog();
+  int count = 0;
+  for (int i = 0; i < n && count < maxOut; i++) {
+    String hn = MDNS.hostname(i);
+    IPAddress ip = MDNS.address(i);
+    String ipText = ip[0] ? ip.toString() : String("");
+    String host;
+    if (hn.length()) host = hn.indexOf('.') < 0 ? hn + ".local" : hn;
+    else host = ipText;
+    uint16_t port = MDNS.port(i);
+    if (port == 0) port = VOLUMIO_PORT;
+    if (!validHost(host)) continue;
+    bool dup = false;
+    for (int k = 0; k < count; k++)
+      if (out[k].host.equalsIgnoreCase(host) && out[k].port == port) dup = true;
+    if (dup) continue;
+    String name = MDNS.hasTxt(i, "volumioName") ? MDNS.txt(i, "volumioName") : MDNS.instanceName(i);
+    out[count].name = cleanName(name, hn.length() ? hn : host);
+    out[count].host = host;
+    out[count].ip = ipText;
+    out[count].port = port;
+    Serial.printf("Found Volumio \"%s\" at %s:%u (%s)\n", out[count].name.c_str(), host.c_str(), port,
+                  ipText.c_str());
+    count++;
+  }
+  Serial.printf("mDNS search: %d Volumio server(s)\n", count);
+  return count;
+}
+
+// Adds what a search found to the saved list (when there's room) and saves
+// it. Saved entries keep their place, so the active index doesn't move.
+void rememberFound(const FoundServer* found, int n) {
+  bool changed = false;
+  for (int k = 0; k < n; k++) {
+    int i = findServer(found[k].host, found[k].port);
+    if (i >= 0 && servers[i].name == found[k].name) continue;
+    if (addServer(found[k].name, found[k].host, found[k].port) >= 0) changed = true;
+    else Serial.printf("Server list full, not saving %s\n", found[k].host.c_str());
+  }
+  if (changed) saveServers();
+}
+
+void serviceNetwork(); // defined below
+
+// Auto-switch: the active server stopped answering. Try the other saved
+// servers, then search the network, and switch to the first that answers.
+// Returns true if the active server changed (here, or from the dashboard
+// while this was waiting on the network).
+bool failover() {
+  lastFailoverTry = millis();
+  if (!autoSwitch || pinnedByUser) return false;
+  uint32_t gen = serverGen;
+  bool tried[MAX_SERVERS] = {};
+  tried[activeServer] = true;
+  Serial.println("Auto-switch: looking for another Volumio");
+  for (int k = 1; k < serverCount; k++) {
+    int i = (activeServer + k) % serverCount;
+    tried[i] = true;
+    bool ok = probeServer(servers[i]);
+    serviceNetwork();
+    if (serverGen != gen) return true;
+    if (ok) {
+      setActiveServer(i, false);
+      return true;
+    }
+  }
+  FoundServer found[MAX_FOUND];
+  int n = discoverVolumio(found, MAX_FOUND);
+  rememberFound(found, n);
+  for (int k = 0; k < n; k++) {
+    int i = findServer(found[k].host, found[k].port);
+    if (i < 0 || tried[i]) continue;
+    tried[i] = true;
+    bool ok = probeServer(servers[i]);
+    serviceNetwork();
+    if (serverGen != gen) return true;
+    if (ok) {
+      setActiveServer(i, false);
+      return true;
+    }
+  }
+  Serial.println("Auto-switch: no other Volumio answered");
+  return false;
+}
+
+// Keeps whatever info screen was just drawn up for INFO_SCREEN_MS.
+void holdScreen() { screenHoldUntil = millis() + INFO_SCREEN_MS; }
+bool screenHeld() { return (int32_t)(millis() - screenHoldUntil) < 0; }
+
 void loadSettings() {
   prefs.begin("liner", true); // read-only
   savedSsid = prefs.getString("ssid", "");
   savedPassword = prefs.getString("pass", "");
-  savedVolumioHost = prefs.getString("vhost", VOLUMIO_HOST_DEFAULT);
+  loadServers();
   otaEnabled = prefs.getBool("ota", true);
   screensaverEnabled = prefs.getBool("screensaver", true);
   webAuthEnabled = prefs.getBool("webauth", false);
@@ -149,16 +474,13 @@ void loadSettings() {
   prefs.end();
 }
 
-void saveNetwork(const String& ssid, const String& password, const String& vhost) {
-  String host = vhost.length() ? vhost : String(VOLUMIO_HOST_DEFAULT);
+void saveNetwork(const String& ssid, const String& password) {
   prefs.begin("liner", false); // read-write
   prefs.putString("ssid", ssid);
   prefs.putString("pass", password);
-  prefs.putString("vhost", host);
   prefs.end();
   savedSsid = ssid;
   savedPassword = password;
-  savedVolumioHost = host;
 }
 
 void saveOptions() {
@@ -356,13 +678,57 @@ void renderSetupScreen() {
 void renderNetworkIssue() {
   String url = qrText("address");
   beginScreen();
-  drawCentered("Can't reach Volumio", 60, &fonts::FreeSansBold18pt7b);
-  drawCentered(savedVolumioHost, 104, &fonts::FreeSans12pt7b);
-  drawCentered("Liner keeps retrying.", 136, &fonts::FreeSans9pt7b);
-  drawQr(url, (PANEL_W - 220) / 2, 180, 220);
-  drawCentered("Scan to open settings", 440, &fonts::FreeSans12pt7b);
-  drawCentered(String(MDNS_HOSTNAME) + ".local", 480, &fonts::FreeSans9pt7b);
-  drawCentered(WiFi.localIP().toString(), 506, &fonts::FreeSans9pt7b);
+  const VolumioServer& v = servers[activeServer];
+  drawCentered("Can't reach Volumio", 50, &fonts::FreeSansBold18pt7b);
+  drawCentered(serverCount > 1 ? v.name : hostPort(v), 92, &fonts::FreeSans12pt7b);
+  if (serverCount > 1) drawCentered(hostPort(v), 120, &fonts::FreeSans9pt7b);
+  drawCentered(autoSwitch && !pinnedByUser ? "Retrying, and looking for another Volumio." : "Liner keeps retrying.",
+               146, &fonts::FreeSans9pt7b);
+  drawCentered("Hold Up 2 s to search, Down 2 s to switch", 170, &fonts::FreeSans9pt7b);
+  drawQr(url, (PANEL_W - 220) / 2, 196, 220);
+  drawCentered("Scan to open settings", 448, &fonts::FreeSans12pt7b);
+  drawCentered(String(MDNS_HOSTNAME) + ".local", 486, &fonts::FreeSans9pt7b);
+  drawCentered(WiFi.localIP().toString(), 512, &fonts::FreeSans9pt7b);
+  endScreen();
+}
+
+// After a switch by hand (down button held): which server Liner now polls.
+// Now playing replaces it on the next poll, after INFO_SCREEN_MS.
+void renderServerSwitched() {
+  const VolumioServer& v = servers[activeServer];
+  beginScreen();
+  drawCentered("Switched to", 200, &fonts::FreeSans12pt7b);
+  drawCentered(v.name, 250, &fonts::FreeSansBold18pt7b);
+  drawCentered(hostPort(v), 296, &fonts::FreeSans12pt7b);
+  drawCentered(String("Server ") + (activeServer + 1) + " of " + serverCount, 340, &fonts::FreeSans9pt7b);
+  drawCentered("Hold Down 2 s for the next one", 520, &fonts::FreeSans9pt7b);
+  endScreen();
+}
+
+// After a search (up button held): every saved server, marked in use, found
+// now or not seen, so it's clear what holding down will cycle through.
+void renderServerList(const FoundServer* found, int n) {
+  beginScreen();
+  drawCentered("Volumio servers", 40, &fonts::FreeSansBold18pt7b);
+  drawCentered(n ? String("Found ") + n + " on " + WiFi.SSID() : String("None found on ") + WiFi.SSID(), 82,
+               &fonts::FreeSans9pt7b);
+  M5.Display.setTextDatum(textdatum_t::top_left);
+  int y = 112;
+  for (int i = 0; i < serverCount && y < 470; i++) {
+    bool seen = false;
+    for (int k = 0; k < n; k++)
+      if (servers[i].host.equalsIgnoreCase(found[k].host) && servers[i].port == found[k].port) seen = true;
+    if (i == activeServer) M5.Display.fillRect(12, y - 4, 4, 48, TFT_BLACK);
+    M5.Display.setFont(i == activeServer ? &fonts::FreeSansBold12pt7b : &fonts::FreeSans12pt7b);
+    M5.Display.drawString(servers[i].name, 26, y);
+    M5.Display.setFont(&fonts::FreeSans9pt7b);
+    String sub = hostPort(servers[i]) + (i == activeServer ? ", in use" : "") + (seen ? ", found" : "");
+    M5.Display.drawString(sub, 26, y + 26);
+    y += 58;
+  }
+  M5.Display.setTextDatum(textdatum_t::middle_center);
+  if (n == 0) drawCentered("Is Volumio on this Wi-Fi?", 500, &fonts::FreeSans9pt7b);
+  drawCentered("Hold Down 2 s to switch. More at liner.local", 540, &fonts::FreeSans9pt7b);
   endScreen();
 }
 
@@ -419,7 +785,12 @@ void applyOtaState() {
 // GET  /api/qr.svg   Liner's address as a QR code (setup-AP IP or LAN IP)
 // POST /api/options  ota=0|1, screensaver=0|1 (applied immediately)
 // POST /api/auth     enabled=0|1, password=... (web password)
-// POST /save         ssid, password, vhost (Wi-Fi + Volumio host)
+// POST /save         ssid, password (Wi-Fi). vhost is still accepted, and
+//                    sets the address of the Volumio server in use
+// POST /api/servers/use     i=<index>: switch to a saved Volumio server
+// POST /api/servers/add     name, host (host or host:port), use=0|1
+// POST /api/servers/remove  i=<index> (not the one in use)
+// POST /api/discover        search the network for Volumio (about 3 s)
 //
 // With password protection on, every route asks for HTTP digest auth
 // (username "liner"), so the password never crosses the network in clear text.
@@ -468,7 +839,17 @@ void handleStatus() {
   if (online) d["rssi"] = WiFi.RSSI();
   d["hostname"] = String(MDNS_HOSTNAME) + ".local";
   d["savedSsid"] = savedSsid;
-  d["vhost"] = savedVolumioHost;
+  d["vhost"] = hostPort(servers[activeServer]);
+  d["vname"] = servers[activeServer].name;
+  d["active"] = activeServer;
+  d["autoswitch"] = autoSwitch;
+  JsonArray sa = d["servers"].to<JsonArray>();
+  for (int i = 0; i < serverCount; i++) {
+    JsonObject o = sa.add<JsonObject>();
+    o["name"] = servers[i].name;
+    o["host"] = servers[i].host;
+    o["port"] = servers[i].port;
+  }
   d["volumio"] = online && volumioReachable;
   d["uptime"] = millis() / 1000;
   d["ota"] = otaEnabled;
@@ -541,6 +922,10 @@ void handleOptions() {
   if (!authorizedPost()) return;
   if (webServer.hasArg("ota")) otaEnabled = webServer.arg("ota") == "1";
   if (webServer.hasArg("screensaver")) screensaverEnabled = webServer.arg("screensaver") == "1";
+  if (webServer.hasArg("autoswitch")) {
+    autoSwitch = webServer.arg("autoswitch") == "1";
+    saveServers();
+  }
   saveOptions();
   applyOtaState();
   handleStatus();
@@ -582,11 +967,27 @@ void handleSaveNetwork() {
   // Leaving setup mode always needs a connect, even with the same network.
   bool reconnect = networkChanged || inSetupMode;
 
-  if (vhost.length() && vhost != savedVolumioHost) {
-    volumioFailures = 0;
-    lastPollTime = 0; // try the new host on the next loop
+  // Older dashboards (and scripts) send the Volumio host here too. It now
+  // means "the server in use": switch to it if it's saved, else re-point the
+  // active entry at it.
+  String vh;
+  uint16_t vp;
+  if (vhost.length()) {
+    if (!parseHostPort(vhost, vh, vp)) {
+      webServer.send(400, "text/plain", "That Volumio address isn't a valid host name or IP.");
+      return;
+    }
+    if (vh != savedVolumioHost || vp != savedVolumioPort) {
+      int i = findServer(vh, vp);
+      if (i < 0) {
+        i = activeServer;
+        servers[i].host = vh;
+        servers[i].port = vp;
+      }
+      setActiveServer(i, true);
+    }
   }
-  saveNetwork(ssid, password, vhost);
+  saveNetwork(ssid, password);
 
   JsonDocument d;
   d["ok"] = true;
@@ -596,6 +997,78 @@ void handleSaveNetwork() {
 
   // loop() draws "Connecting to..." and reconnects; handlers never draw.
   if (reconnect) pendingReconnect = true;
+}
+
+bool argIndex(int& i) {
+  if (!webServer.hasArg("i")) return false;
+  String a = webServer.arg("i");
+  if (a.length() == 0 || a.length() > 2) return false;
+  for (size_t k = 0; k < a.length(); k++) if (!isdigit((unsigned char)a[k])) return false;
+  i = a.toInt();
+  return i >= 0 && i < serverCount;
+}
+
+void handleServerUse() {
+  if (!authorizedPost()) return;
+  int i;
+  if (!argIndex(i)) {
+    webServer.send(400, "text/plain", "Unknown server.");
+    return;
+  }
+  if (i != activeServer) setActiveServer(i, true);
+  handleStatus();
+}
+
+void handleServerAdd() {
+  if (!authorizedPost()) return;
+  String host;
+  uint16_t port;
+  if (!parseHostPort(webServer.arg("host"), host, port)) {
+    webServer.send(400, "text/plain", "Enter a host name or IP, like thinkpad.local or 172.20.10.4");
+    return;
+  }
+  int i = addServer(webServer.arg("name"), host, port);
+  if (i < 0) {
+    webServer.send(409, "text/plain", "The list is full. Remove a server first.");
+    return;
+  }
+  saveServers();
+  if (webServer.arg("use") == "1" && i != activeServer) setActiveServer(i, true);
+  handleStatus();
+}
+
+void handleServerRemove() {
+  if (!authorizedPost()) return;
+  int i;
+  if (!argIndex(i) || !removeServer(i)) {
+    webServer.send(400, "text/plain", "That server can't be removed. The one in use stays.");
+    return;
+  }
+  handleStatus();
+}
+
+// Searches the network and reports what it found, without saving or
+// switching; the dashboard offers "Use" on each result.
+void handleDiscover() {
+  if (!authorizedPost()) return;
+  if (inSetupMode || WiFi.status() != WL_CONNECTED) {
+    webServer.send(409, "text/plain", "Liner needs to be on your Wi-Fi to search for Volumio.");
+    return;
+  }
+  FoundServer found[MAX_FOUND];
+  int n = discoverVolumio(found, MAX_FOUND);
+  JsonDocument d;
+  JsonArray a = d["found"].to<JsonArray>();
+  for (int k = 0; k < n; k++) {
+    JsonObject o = a.add<JsonObject>();
+    o["name"] = found[k].name;
+    o["host"] = found[k].host;
+    o["port"] = found[k].port;
+    o["ip"] = found[k].ip;
+    o["saved"] = findServer(found[k].host, found[k].port);
+  }
+  d["ssid"] = WiFi.SSID();
+  sendJson(200, d);
 }
 
 // In setup mode every unknown URL (phones' captive-portal probes included)
@@ -622,6 +1095,10 @@ void startWebServer() {
   webServer.on("/api/options", HTTP_POST, handleOptions);
   webServer.on("/api/auth", HTTP_POST, handleAuth);
   webServer.on("/save", HTTP_POST, handleSaveNetwork);
+  webServer.on("/api/servers/use", HTTP_POST, handleServerUse);
+  webServer.on("/api/servers/add", HTTP_POST, handleServerAdd);
+  webServer.on("/api/servers/remove", HTTP_POST, handleServerRemove);
+  webServer.on("/api/discover", HTTP_POST, handleDiscover);
   webServer.onNotFound(handleNotFound);
   webServer.begin();
 }
@@ -738,7 +1215,7 @@ String genericResolveArtUrl(const String& albumart) {
            "&w=" + String(ART_SIZE) + "&h=" + String(ART_SIZE) +
            "&fit=cover&output=jpg";
   }
-  String base = "http://" + savedVolumioHost + ":" + String(VOLUMIO_PORT);
+  String base = volumioBase();
   if (!albumart.startsWith("/")) base += "/";
   return base + albumart;
 }
@@ -830,7 +1307,7 @@ String buildMetaLine(const String& service, const String& trackType,
 
 bool fetchState(JsonDocument& doc) {
   HTTPClient http;
-  String url = "http://" + savedVolumioHost + ":" + String(VOLUMIO_PORT) + "/api/v1/getState";
+  String url = volumioBase() + "/api/v1/getState";
   http.begin(url);
   http.setTimeout(4000);
   int code = http.GET();
@@ -853,8 +1330,7 @@ bool fetchState(JsonDocument& doc) {
 // change and redraw normally.
 void sendVolumioCommand(const char* cmd) {
   HTTPClient http;
-  String url = "http://" + savedVolumioHost + ":" + String(VOLUMIO_PORT) +
-               "/api/v1/commands/?cmd=" + String(cmd);
+  String url = volumioBase() + "/api/v1/commands/?cmd=" + String(cmd);
   http.begin(url);
   http.setTimeout(4000);
   int code = http.GET();
@@ -1026,16 +1502,13 @@ ArtEntry* getAlbumArt(const String& url, bool* fromCache = nullptr) {
   return slot;
 }
 
-// Set after each now-playing redraw: the queue position on screen. loop()
-// then calls prefetchNextArt() once the panel is idle. Skipped on shuffle,
-// where Volumio's next track isn't the next queue entry.
-bool prefetchPending = false;
-int prefetchPosition = -1;
+// prefetchPending / prefetchPosition are declared with the other globals,
+// near the top, since switching Volumio servers clears them.
 
 void prefetchNextArt() {
   prefetchPending = false;
   HTTPClient http;
-  http.begin("http://" + savedVolumioHost + ":" + String(VOLUMIO_PORT) + "/api/v1/getQueue");
+  http.begin(volumioBase() + "/api/v1/getQueue");
   http.setTimeout(4000);
   if (http.GET() != HTTP_CODE_OK) {
     http.end();
@@ -1102,6 +1575,10 @@ void renderIdle() {
   M5.Display.setTextColor(TFT_BLACK, TFT_WHITE);
   M5.Display.setFont(&fonts::FreeSansBold18pt7b);
   M5.Display.drawString("Nothing Playing", PANEL_W / 2, PANEL_H / 2);
+  if (serverCount > 1) { // with several servers, say which one is idle
+    M5.Display.setFont(&fonts::FreeSans12pt7b);
+    M5.Display.drawString("on " + servers[activeServer].name, PANEL_W / 2, PANEL_H / 2 + 44);
+  }
   M5.Display.endWrite();
   M5.Display.display();
   waitPanel();
@@ -1252,6 +1729,57 @@ bool renderNowPlaying(const String& title, const String& artist, const String& a
 }
 
 // ---------------------------------------------------------------------------
+// Server buttons
+// ---------------------------------------------------------------------------
+
+// Up held 2 s: search the network for Volumio, save what turns up, and move
+// to a server that answers if the one in use doesn't. Shows the list.
+void searchFromButton() {
+  if (inSetupMode || WiFi.status() != WL_CONNECTED) {
+    Serial.println("Up held: searching needs Wi-Fi, ignored");
+    return;
+  }
+  Serial.println("Up held: searching for Volumio");
+  FoundServer found[MAX_FOUND];
+  int n = discoverVolumio(found, MAX_FOUND);
+  rememberFound(found, n);
+  if (!volumioReachable) {
+    bool tried[MAX_SERVERS] = {};
+    for (int k = 0; k < n; k++) {
+      int i = findServer(found[k].host, found[k].port);
+      if (i < 0 || i == activeServer || tried[i]) continue;
+      tried[i] = true;
+      if (probeServer(servers[i])) {
+        setActiveServer(i, true);
+        break;
+      }
+    }
+  }
+  renderServerList(found, n);
+  holdScreen();
+  forceRedraw = true;
+}
+
+// Down held 2 s: switch to the next saved server, like picking another
+// device in the Volumio app.
+void nextServerFromButton() {
+  if (inSetupMode) {
+    Serial.println("Down held: in setup mode, ignored");
+    return;
+  }
+  if (serverCount < 2) {
+    Serial.println("Down held: only one server saved");
+    showStatusLines("Only one Volumio saved.", "Hold Up 2 s to search", "for more.");
+    holdScreen();
+    forceRedraw = true;
+    return;
+  }
+  setActiveServer((activeServer + 1) % serverCount, true);
+  renderServerSwitched();
+  holdScreen();
+}
+
+// ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
 
@@ -1268,6 +1796,10 @@ void setup() {
   M5.begin(cfg);
   Serial.println("[boot] M5.begin() returned");
   Serial.printf("[boot] board = %s\n", M5.getBoard() == m5::board_t::board_M5PaperColor ? "PaperColor (detected correctly)" : "NOT PaperColor!");
+
+  // Up/down: a tap skips a track, a 2 s hold acts on Volumio servers.
+  M5.BtnA.setHoldThresh(SERVER_HOLD_MS);
+  M5.BtnB.setHoldThresh(SERVER_HOLD_MS);
 
   M5.Display.setRotation(0); // native portrait for PaperColor
   // Every draw here calls display() itself, after waitPanel(). With auto
@@ -1310,15 +1842,19 @@ void loop() {
   feedWatchdog();
 
   // Button mapping (per M5Unified's PaperColor pin table): BtnA=G10 (up),
-  // BtnB=G9 (down), BtnC=G1 (top).
-  if (M5.BtnA.wasPressed()) {
+  // BtnB=G9 (down), BtnC=G1 (top). Up and down act on release, so a 2 s hold
+  // (wasHold) can mean something else: a tap that's let go before then is
+  // a click.
+  if (M5.BtnA.wasClicked()) {
     Serial.println("Up button: next track");
     sendVolumioCommand("next");
   }
-  if (M5.BtnB.wasPressed()) {
+  if (M5.BtnA.wasHold()) searchFromButton();
+  if (M5.BtnB.wasClicked()) {
     Serial.println("Down button: previous track");
     sendVolumioCommand("prev");
   }
+  if (M5.BtnB.wasHold()) nextServerFromButton();
   // Top button acts on release: a 5s hold removes the web password, a
   // shorter press opens setup mode.
   if (M5.BtnC.wasReleaseFor(5000)) {
@@ -1377,16 +1913,30 @@ void loop() {
   bool gotState = fetchState(doc);
   if (!gotState) {
     volumioReachable = false;
-    if (++volumioFailures == VOLUMIO_FAIL_THRESHOLD) {
+    volumioFailures++;
+    // Auto-switch: on the third miss, then every FAILOVER_RETRY_MS while it
+    // stays down. A switch resets the count; the next poll uses the new server.
+    if (volumioFailures == VOLUMIO_FAIL_THRESHOLD ||
+        (volumioFailures > VOLUMIO_FAIL_THRESHOLD && millis() - lastFailoverTry > FAILOVER_RETRY_MS)) {
+      if (failover()) {
+        delay(10);
+        return;
+      }
+    }
+    static const char* NETERR_KEY = "\x01__NETERR__\x01";
+    if (volumioFailures >= VOLUMIO_FAIL_THRESHOLD && (lastRenderedKey != NETERR_KEY || forceRedraw) &&
+        !screenHeld()) {
       Serial.println("Volumio unreachable, showing network screen");
+      forceRedraw = false;
       cachedPlaying = false;
       idleSince = 0;
       renderNetworkIssue();
-      lastRenderedKey = "\x01__NETERR__\x01"; // any real state redraws over it
+      lastRenderedKey = NETERR_KEY; // any real state redraws over it
     }
   } else {
     volumioFailures = 0;
     volumioReachable = true;
+    pinnedByUser = false; // the hand-picked server answered
     String status     = doc["status"]     | "";
     String title      = doc["title"]      | "";
     String artist     = doc["artist"]     | "";
@@ -1417,7 +1967,10 @@ void loop() {
                     cachedArtUrl.length() && cachedArtUrl != lastRenderedArtUrl;
     if (artRetry) Serial.println("Album art changed after a failed draw, redrawing");
 
-    if (key != lastRenderedKey || artRetry) {
+    // An info screen (server switched, search results) stays up for a while;
+    // the cache above keeps the dashboard current meanwhile.
+    if ((key != lastRenderedKey || artRetry || forceRedraw) && !screenHeld()) {
+      forceRedraw = false;
       Serial.printf("Track change -> %s (service=%s)\n", key.c_str(), service.c_str());
       Serial.printf("  raw albumart field: \"%s\"\n", art.c_str());
       if (playing) {
@@ -1441,7 +1994,7 @@ void loop() {
     // Screensaver: the state-change check above only fires once on entering
     // idle, since "__IDLE__" never itself changes — this timer-based check
     // is what keeps cycling patterns during a long continuous idle stretch.
-    if (screensaverEnabled && !playing && idleSince != 0) {
+    if (screensaverEnabled && !playing && idleSince != 0 && !screenHeld()) {
       uint32_t idleFor = millis() - idleSince;
       uint32_t sinceLastSS = millis() - lastScreensaverRender;
       if (idleFor > SCREENSAVER_DELAY_MS &&

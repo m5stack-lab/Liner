@@ -70,6 +70,10 @@ Values such as a nearby network's name or Volumio's album-art path end up inside
 - [x] QR codes on the panel for setup and for "can't reach Volumio" — v1.8.0
 - [x] Responsive dashboard: bottom tabs on phones, header tabs and two columns on tablets and desktops — v1.8.0
 - [ ] Verify on hardware: setup-mode QR screen, captive portal pop-up, Wi-Fi retry from setup mode, 5 s button hold
+- [x] Save several Volumio servers and switch between them from the buttons (hold Down 2 s) or the dashboard — v1.10.0
+- [x] Find Volumio over mDNS (`_Volumio._tcp`) from the buttons (hold Up 2 s) or the dashboard — v1.10.0
+- [x] Auto-switch to another saved or found server when the one in use stops answering — v1.10.0
+- [ ] Verify on hardware: 2 s holds on Up and Down, the search and switch screens, mDNS search on a home network and a phone hotspot, auto-switch timing, upgrade from v1.9 settings
 
 - [ ] Verify album art for local files (`mpd`) and Spotify (`spop`/`volspotconnect2`). Only Tidal is exercised today
 - [ ] Make flashing and booting over USB work without manual button presses
