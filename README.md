@@ -22,8 +22,7 @@ The name is a nod to *liner notes*: the printed text and art that ship inside an
 - **Covers are ready before you need them.** The last 4 are cached, and the next two in Volumio's queue are fetched while the current track plays
 - **A dashboard for every screen.** Phone, tablet or laptop, light or dark, at `liner.local`
 - **QR codes on the glass.** For setup, and for when Volumio can't be reached
-- **More than one Volumio.** Save up to 8 servers, switch between them from the buttons or the dashboard, and let Liner find Volumio on the network it's on (mDNS), or move to another saved one when the current one stops answering
-- **Buttons.** Next, previous, setup on demand, and holds to search for Volumio or switch servers
+- **Buttons.** Next, previous, setup on demand, and 2 s holds to find Volumio on the network or switch between your saved Volumio servers. Liner can also move to another one by itself when the one in use stops answering
 - **Over-the-air updates**, switchable from the dashboard
 - **Idle screensaver** of generative Spectra 6 patterns
 
@@ -31,7 +30,7 @@ The name is a nod to *liner notes*: the printed text and art that ship inside an
 
 | Highlight | What changed |
 |---|---|
-| 🔀 **Switch between Volumio servers** | Liner keeps a list of Volumio servers, like the Volumio app's device picker. Hold **Down** for 2 s to move to the next one, or pick one on the dashboard |
+| 🔀 **Switch between Volumio servers** | Liner keeps up to 8 Volumio servers, like the Volumio app's device picker. Hold **Down** for 2 s to move to the next one, or pick one on the dashboard. Your v1.9 Volumio becomes the first saved server |
 | 🔎 **Find Volumio** | Hold **Up** for 2 s, or tap **Find Volumio on this network** on the dashboard, and Liner looks for Volumio over mDNS and remembers what it finds |
 | 🛟 **Auto-switch** | When the server in use stops answering, Liner tries your other saved servers and the network, and moves to one that answers. On by default, switchable |
 | ⚡ **Faster covers** (v1.9) | Album covers are cached and the next two are pre-fetched for playlists. A cached track change skips the 1–2 s download |
@@ -227,16 +226,6 @@ OTA is on by default and has no password (a convenience on a network you trust, 
 | Top | 1 | Setup mode (disconnects first if connected) | 5 s: remove the web password |
 
 Buttons are read every loop (`M5.update()`), and Volumio polling is timed separately, so a quick tap always registers. A press counts on release, so a hold never also skips a track. The search and switch screens stay up for 15 s, then Liner draws what's playing on the server in use.
-
-<details>
-<summary><b>More than one Volumio</b></summary>
-
-Liner saves up to 8 Volumio servers by name and address (a `.local` name, an IP, or either with `:port`). One is in use at a time, and it's the one Liner polls and sends next and previous to.
-
-- **Finding Volumio** uses the `_Volumio._tcp` mDNS service that Volumio announces, and the name Volumio reports. Search only covers the network Liner is on, and some networks (guest Wi-Fi, some phone hotspots) don't pass mDNS between devices. Then add the server by its IP on the dashboard.
-- **Switching** resets the now-playing state, so the next poll redraws for the new server.
-- **Upgrading from v1.9** keeps your Volumio host as the first saved server, named *Volumio*. Downgrading to v1.9 keeps the server in use.
-</details>
 
 ## Hardware
 
