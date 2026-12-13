@@ -1714,7 +1714,18 @@ void loop() {
     String bitdepth   = doc["bitdepth"]   | "";
     String bitrate    = doc["bitrate"]    | "";
 
-    bool playing = (status == "play") && title.length() > 0;
+    // Volumio 4 sometimes reports "stop" after a track change while it keeps
+    // playing (seen with Tidal). Its seek still advances, so a moving seek on
+    // the same track counts as playing.
+    static String lastSeekTitle;
+    static uint32_t lastSeek = 0, lastSeekGen = 0;
+    uint32_t seek = doc["seek"] | 0;
+    bool seekMoving = status == "stop" && title.length() && title == lastSeekTitle &&
+                      lastSeekGen == serverGen && seek > lastSeek;
+    lastSeekTitle = title;
+    lastSeek = seek;
+    lastSeekGen = serverGen;
+    bool playing = (status == "play" || seekMoving) && title.length() > 0;
     String key = playing ? (title + "|" + artist + "|" + album) : "__IDLE__";
 
     // Refreshed every poll regardless of whether the e-paper redraws, so the
