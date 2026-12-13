@@ -1066,7 +1066,7 @@ String friendlyServiceName(const String& service) {
   return out;
 }
 
-// Builds the small "audio nerd" line — platform, format/quality, bitrate —
+// Builds the small "audio nerd" line — platform, format, sample rate, bit depth —
 // from whatever Volumio's getState actually populated. Only Tidal has been
 // exercised so far; other services may leave some of these fields empty.
 String buildMetaLine(const String& service, const String& trackType,
@@ -1092,17 +1092,14 @@ String buildMetaLine(const String& service, const String& trackType,
   String fmt = trackType;
   fmt.toUpperCase();
   String quality = samplerate;
-  if (bitdepth.length()) quality += (quality.length() ? "/" : "") + bitdepth;
+  if (bitdepth.length()) quality += (quality.length() ? " " : "") + bitdepth;
   if (fmt.length() || quality.length()) {
     parts[n++] = fmt + (fmt.length() && quality.length() ? " " : "") + quality;
   }
 
-  if (bitrate.length()) {
-    String br = bitrate;
-    String brLower = br; brLower.toLowerCase();
-    if (brLower.indexOf("kbps") == -1) br += " kbps";
-    parts[n++] = br;
-  }
+  // Bitrate (kbps) is left off: the line is just source, sample rate and bit
+  // depth, e.g. "TIDAL 44.1 kHz 16 bit".
+  (void)bitrate;
 
   String meta;
   for (int i = 0; i < n; i++) {
