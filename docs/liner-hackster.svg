@@ -61,7 +61,7 @@
         <text x="80" y="470" font-size="22" font-weight="bold" fill="#1a1a1a">Glass Harbor</text>
         <text x="80" y="500" font-size="16" fill="#1a1a1a">Northern Relay</text>
         <text x="80" y="524" font-size="13" fill="#1a1a1a">Low Tide Signals</text>
-        <text x="80" y="552" font-size="16" font-weight="bold" fill="#1a1a1a">TIDAL 384kHz/32bit · 24576 kbps</text>
+        <text x="80" y="552" font-size="16" font-weight="bold" fill="#1a1a1a">TIDAL 384 kHz 32 bit</text>
       </g>
       <rect x="60" y="94" width="340" height="472" rx="2" fill="none" stroke="#c4c4c0" stroke-width="1"/>
     </g>
@@ -92,7 +92,7 @@
       <text x="60" y="51" font-size="19" font-weight="bold" letter-spacing="3" fill="#9a9a95">NOW PLAYING</text>
       <text x="32" y="104" font-size="38" font-weight="bold" fill="#f6f5f1">Glass Harbor</text>
       <text x="32" y="140" font-size="24" fill="#b9b8b2">Northern Relay — Low Tide Signals</text>
-      <text x="32" y="182" font-size="26" font-weight="bold" fill="#f4c400">TIDAL 384kHz/32bit · 24576 kbps</text>
+      <text x="32" y="182" font-size="26" font-weight="bold" fill="#f4c400">TIDAL 384 kHz 32 bit</text>
     </g>
 
     <!-- features -->

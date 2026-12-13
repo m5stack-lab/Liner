@@ -19,7 +19,7 @@ chmod +x install.sh
 ./install.sh status        # the host/port to give Liner
 ```
 
-Then open `http://<laptop>.local:3000`, run Volumio's first-run wizard, pick the **HDA Intel** output, and sign in to MyVolumio for Tidal (paid plan). Join Liner to the hotspot, then in its dashboard under **Volumio servers** use **Find Volumio on this network** (it shows up as `liner2go`) or **Add one by address** with `<laptop>.local`. With Liner's auto-switch on, it falls back to this server when your home Volumio isn't reachable.
+Then open `http://<laptop>.local:3000`, run Volumio's first-run wizard, pick the **HDA Intel** output, and sign in to MyVolumio for Tidal (paid plan). Join Liner to the hotspot, then in its dashboard under **Volumio servers** use **Add one by address** with `<laptop>.local`. Switch to it there, or hold Liner's **Down** button for 2 s.
 
 Day to day: `./install.sh start`, `./install.sh stop`, `./install.sh status`.
 
@@ -89,4 +89,4 @@ Not tested, because the sandbox has no KVM and couldn't download Volumio's image
 - Start the VM from your desktop session. With `--audio pipewire`, QEMU refuses to start if PipeWire isn't running for you.
 - Tidal through Volumio needs a paid MyVolumio plan, and streams over the hotspot's cellular data.
 - Volumio's image URL is pinned to 4.262 (from Volumio's Get Started page, December 2026); Volumio publishes no checksum for it, so only the zip's own CRCs are checked. Pass `--image-url` for a newer build.
-- Volumio announces itself as `_Volumio._tcp`, but that announcement stays inside the VM's NAT. The Avahi file announces it again from the laptop, with the laptop's `.local` name, the forwarded port and `volumioName`, which is what Liner v1.10's server search reads. Without it (`--no-mdns`), add the server to Liner by address.
+- Volumio announces itself as `_Volumio._tcp`, but that announcement stays inside the VM's NAT. The Avahi file announces it again from the laptop, with the laptop's `.local` name, the forwarded port and `volumioName`, which is what the Volumio app and other discovery-aware clients read. Liner v1.10 adds servers by address.
