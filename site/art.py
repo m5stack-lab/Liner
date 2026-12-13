@@ -180,9 +180,10 @@ def face_issue() -> str:
         f'<g class="issue"><rect class="ep" width="{PW}" height="{PH}"/>'
         f'<text class="ept b c" x="200" y="70" font-size="30">{escape(w[0])}</text>'
         f'<text class="ept c" x="200" y="110" font-size="21">{escape(S.volumio_default())}</text>'
-        f'<text class="ept c" x="200" y="141" font-size="16">{escape(w[1])}</text>'
-        + qr(2, 90, 180, 220)
-        + f'<text class="ept c" x="200" y="446" font-size="21">{escape(w[2])}</text>'
+        + "".join(f'<text class="ept c" x="200" y="{141 + 24 * i}" font-size="16">{escape(t)}</text>'
+                  for i, t in enumerate(w[1:-1]))
+        + qr(2, 90, 196, 220)
+        + f'<text class="ept c" x="200" y="446" font-size="21">{escape(w[-1])}</text>'
         f'<text class="ept c" x="200" y="485" font-size="16">{escape(S.hostname())}</text></g>'
     )
 

@@ -17,12 +17,12 @@ The name is a nod to *liner notes*: the printed text and art that ship inside an
 
 ### What it does
 
-- **Now playing on paper.** Full-width album art, title, artist, album and a bold format line for the audio nerds (`TIDAL 48 kHz/24 bit · 2304 kbps`)
+- **Now playing on paper.** Full-width album art, title, artist, album and a bold format line for the audio nerds (`TIDAL 48 kHz 24 bit`)
 - **Redraws only on a track change.** A Spectra 6 refresh takes about 15 s, so Liner never refreshes for nothing
 - **Covers are ready before you need them.** The last 4 are cached, and the next two in Volumio's queue are fetched while the current track plays
 - **A dashboard for every screen.** Phone, tablet or laptop, light or dark, at `liner.local`
 - **QR codes on the glass.** For setup, and for when Volumio can't be reached
-- **Buttons.** Next, previous, setup on demand, and 2 s holds to find Volumio on the network or switch between your saved Volumio servers. Liner can also move to another one by itself when the one in use stops answering
+- **Buttons.** Next, previous, setup on demand, and a 2 s hold to switch between your saved Volumio servers
 - **Over-the-air updates**, switchable from the dashboard
 - **Idle screensaver** of generative Spectra 6 patterns
 
@@ -31,8 +31,8 @@ The name is a nod to *liner notes*: the printed text and art that ship inside an
 | Highlight | What changed |
 |---|---|
 | 🔀 **Switch between Volumio servers** | Liner keeps up to 8 Volumio servers, like the Volumio app's device picker. Hold **Down** for 2 s to move to the next one, or pick one on the dashboard. Your v1.9 Volumio becomes the first saved server |
-| 🔎 **Find Volumio** | Hold **Up** for 2 s, or tap **Find Volumio on this network** on the dashboard, and Liner looks for Volumio over mDNS and remembers what it finds |
-| 🛟 **Auto-switch** | When the server in use stops answering, Liner tries your other saved servers and the network, and moves to one that answers. On by default, switchable |
+| 🎚️ **Cleaner format line** | The line under the album is just the source, sample rate and bit depth, like `TIDAL 44.1 kHz 16 bit`. No more kbps |
+| ▶️ **Keeps showing what's playing** | Volumio 4 sometimes reports *stop* after a track change while the music keeps going. Liner now goes by whether the track is still moving, so it no longer drops to *Nothing playing* |
 | ⚡ **Faster covers** (v1.9) | Album covers are cached and the next two are pre-fetched for playlists. A cached track change skips the 1–2 s download |
 | 📱 **New dashboard** (v1.8) | Responsive on phone, tablet and laptop, dark mode, switches that apply instantly, an optional password, and a QR code to open it on your phone |
 | 🔁 **Dashboard leads, paper follows** (v1.8.1) | A new track shows on the dashboard about a second after it starts, while the e-paper is still refreshing |
@@ -71,7 +71,7 @@ Open `http://liner.local/` (or Liner's IP) from anything on your network. It's o
 | Tab | What's there |
 |---|---|
 | **Now** | The track playing (art, title, artist, album, format), a status pill (*Playing*, *Updating screen*, *No Volumio*, *Setup mode*), and device info: network, IP, `liner.local`, signal, the Volumio in use (name and address), firmware, uptime |
-| **Settings** | A **Volumio servers** card: your saved servers with **Use** and **Remove**, an **Auto-switch** switch, **Find Volumio on this network**, and a form to add one by name and address. Switches for **OTA updates**, **Idle screensaver** and **Password protection** that apply as soon as you tap them. A **Wi-Fi** form with an on-demand network scan. A **Scan to open** QR code with Liner's address (its setup-network IP before a network is set, its LAN IP after) |
+| **Settings** | A **Volumio servers** card: your saved servers with **Use** and **Remove**, and a form to add one by name and address. Switches for **OTA updates**, **Idle screensaver** and **Password protection** that apply as soon as you tap them. A **Wi-Fi** form with an on-demand network scan. A **Scan to open** QR code with Liner's address (its setup-network IP before a network is set, its LAN IP after) |
 | **Help** | Answers for a frozen-looking screen, the QR screen, switching Volumio servers, missing art, Wi-Fi trouble, OTA and a forgotten password |
 
 **The dashboard leads, the paper follows.** Liner saves each new track's info before it starts drawing, and keeps answering the dashboard while the e-paper refreshes, so the page shows the new track within a poll (about 2 s). The pill reads **Updating screen** until the panel catches up. The dashboard reads the same state the e-paper uses, so opening it doesn't add any requests to Volumio.
@@ -92,12 +92,11 @@ The page reads everything from a small API and inserts device data as text, neve
 | `GET /api/status` | device, network, now playing, settings, and `lastRender` timings |
 | `GET /api/scan` | nearby Wi-Fi networks (503 while the screen is redrawing) |
 | `GET /api/qr.svg` | Liner's address as a QR code |
-| `POST /api/options` | `ota=0\|1`, `screensaver=0\|1`, `autoswitch=0\|1`, applied immediately |
+| `POST /api/options` | `ota=0\|1`, `screensaver=0\|1`, applied immediately |
 | `POST /api/auth` | `enabled=0\|1`, `password=…` |
 | `POST /api/servers/use` | `i` (index in `servers`): switch to that saved server |
 | `POST /api/servers/add` | `name`, `host` (a name or IP, optionally `:port`), `use=1` to switch to it. 409 when 8 are saved |
 | `POST /api/servers/remove` | `i`. The server in use can't be removed |
-| `POST /api/discover` | looks for Volumio over mDNS for about 3 s and returns `found` (name, host, port, ip, and `saved`: its index, or -1). 409 when not on Wi-Fi |
 | `POST /save` | `ssid`, `password`, and optionally `vhost`, which points the server in use at a new address (or switches to a saved one with that address) |
 
 Requests that change settings must carry an `X-Liner` header. The dashboard always sends it, and other websites can't without a CORS preflight that Liner never answers, so a page open elsewhere in your browser can't change Liner's settings with your saved login.
@@ -150,9 +149,9 @@ Resolution is dispatched by Volumio's `service` field (`resolveAlbumArtUrl()` in
 <details>
 <summary><b>The format line</b></summary>
 
-Below the album, a bold line shows whatever Volumio's `getState` filled in among `service`, `trackType`, `samplerate`, `bitdepth` and `bitrate`, for example `TIDAL 44.1kHz/16bit · 1411 kbps` (`buildMetaLine()` in `src/main.cpp`). Not every service fills in every field, so the line is built defensively and only appears when there's something to show.
+Below the album, a bold line shows whatever Volumio's `getState` filled in among `service`, `trackType`, `samplerate` and `bitdepth`, for example `TIDAL 44.1 kHz 16 bit` (`buildMetaLine()` in `src/main.cpp`). Not every service fills in every field, so the line is built defensively and only appears when there's something to show.
 
-One Tidal quirk: Volumio's `trackType` there reports the service name (`"Tidal"`) rather than a codec, which would repeat the platform name (`Tidal · TIDAL 44.1kHz/16bit`). `buildMetaLine()` drops the repeated segment.
+One Tidal quirk: Volumio's `trackType` there reports the service name (`"Tidal"`) rather than a codec, which would repeat the platform name (`Tidal · TIDAL 44.1 kHz 16 bit`). `buildMetaLine()` drops the repeated segment.
 </details>
 
 ## How it works
@@ -193,7 +192,7 @@ After 5 minutes of nothing playing, the idle screen starts cycling through gener
 
 3. **After flashing, press the power button once** to boot the new firmware. esptool's software reset at the end of an upload doesn't reliably boot this board, so a physical press is needed, sometimes a couple of tries.
 
-4. On first boot Liner has nothing saved and starts setup. Scan the QR codes on the screen with your phone (or join `Liner-Setup` and browse to `192.168.4.1`), then pick your network. Add your Volumio on the dashboard afterwards, or hold **Up** for 2 s and Liner finds it.
+4. On first boot Liner has nothing saved and starts setup. Scan the QR codes on the screen with your phone (or join `Liner-Setup` and browse to `192.168.4.1`), then pick your network. Then add your Volumio on the dashboard under **Volumio servers**.
 
 From then on, update over the air:
 
@@ -208,7 +207,7 @@ Wi-Fi credentials and the saved Volumio servers live in NVS (via `Preferences`),
 
 - **Setup mode** starts on first boot, when a saved network fails to connect, or whenever you press the **top button** (which disconnects first, so it doubles as "switch networks"). Liner broadcasts `Liner-Setup` and shows two QR codes. Every web request on that network is redirected to the dashboard (a captive portal), so most phones open it on their own. If setup mode started because Wi-Fi was lost, Liner retries the saved network every 2 minutes while nobody is connected to `Liner-Setup`.
 - **Once connected**, the same dashboard is at `http://liner.local/`. Saving with the network unchanged just updates settings; changing the network or password reconnects.
-- **Volumio unreachable** for about 15 s: with **Auto-switch** on, Liner first tries your other saved servers and looks on the network, and moves to the first one that answers. Otherwise, or if none answers, the screen shows *Can't reach Volumio* with the server's name and address, a QR code to the dashboard and the button holds, and returns to now playing once a Volumio answers. Liner tries the others again every 2 minutes. A server you picked yourself is never switched away from until it has answered once.
+- **Volumio unreachable** for about 15 s: the screen shows *Can't reach Volumio* with the server's name and address and a QR code to the dashboard, and returns to now playing once Volumio answers. With more than one server saved, hold **Down** for 2 s to switch to another.
 </details>
 
 <details>
@@ -221,11 +220,11 @@ OTA is on by default and has no password (a convenience on a network you trust, 
 
 | Button | GPIO | Press | Hold |
 |---|---|---|---|
-| Up | 10 | Next track (`cmd=next`) | 2 s: find Volumio on this network. The screen lists your saved servers and what it found, and new ones are saved. If the server in use isn't answering, Liner switches to one that does |
+| Up | 10 | Next track (`cmd=next`) | |
 | Down | 9 | Previous track (`cmd=prev`) | 2 s: switch to the next saved Volumio. The screen confirms which one |
 | Top | 1 | Setup mode (disconnects first if connected) | 5 s: remove the web password |
 
-Buttons are read every loop (`M5.update()`), and Volumio polling is timed separately, so a quick tap always registers. A press counts on release, so a hold never also skips a track. The search and switch screens stay up for 15 s, then Liner draws what's playing on the server in use.
+Buttons are read every loop (`M5.update()`), and Volumio polling is timed separately, so a quick tap always registers. Down counts on release, so a hold never also skips back a track. The switch screen stays up for 15 s, then Liner draws what's playing on the server in use.
 
 ## Hardware
 
@@ -235,7 +234,6 @@ Buttons are read every loop (`M5.update()`), and Volumio polling is timed separa
 
 ## Known limitations
 
-- Volumio search uses mDNS, so it only finds servers on the same network as Liner, and some networks block it. A search takes about 3 s, during which Liner doesn't poll.
 - Only the Tidal album-art path is verified; local files, Spotify and other services are untested (see `resolveAlbumArtUrl()`).
 - The dashboard password is optional and off by default, and OTA has no password. Fine on a trusted home network, not hardened against a hostile one.
 - Flashing and booting over USB need manual button presses (see Setup). OTA updates don't; they reboot on their own.

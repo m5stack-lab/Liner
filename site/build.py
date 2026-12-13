@@ -596,8 +596,8 @@ def controls_band() -> str:
         f'<tr><th scope="row">{html.escape(b)}</th><td>{html.escape(g)}</td><td>{inline(p)}</td><td>{inline(h) or "—"}</td></tr>'
         for b, g, p, h in S.controls())
     body = (
-        '<p class="answer">Up skips forward, down skips back, and the top button starts setup. Hold up for 2 s '
-        'to find Volumio, down for 2 s to switch servers, and the top button for 5 s to remove the dashboard password.</p>'
+        '<p class="answer">Up skips forward, down skips back, and the top button starts setup. Hold down for 2 s '
+        'to switch Volumio servers, and the top button for 5 s to remove the dashboard password.</p>'
         '<table class="tbl"><caption class="sr">Liner\'s buttons</caption>'
         '<thead><tr><th scope="col">Button</th><th scope="col">GPIO</th><th scope="col">Press</th><th scope="col">Hold</th></tr></thead>'
         f'<tbody>{rows}</tbody></table>'
@@ -669,7 +669,7 @@ def howtos() -> list[dict]:
         ("Flash over USB", "Hold the PaperColor's reset button while it's connected over USB, then run pio run -t upload."),
         ("Boot it", "Press the power button once after flashing to boot the new firmware."),
         ("Set it up from your phone", f"Scan the QR codes on the screen, or join {S.setup_ap()} and browse to "
-                                      f"{S.setup_ip()}, then pick your network. Hold the up button for 2 s to find Volumio."),
+                                      f"{S.setup_ip()}, then pick your network. Add your Volumio on the dashboard."),
     ]
     return [{
         "@type": "HowTo", "@id": SITE + "#howto-setup", "name": "Set up Liner on an M5Stack PaperColor",

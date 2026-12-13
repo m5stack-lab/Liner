@@ -71,9 +71,11 @@ Values such as a nearby network's name or Volumio's album-art path end up inside
 - [x] Responsive dashboard: bottom tabs on phones, header tabs and two columns on tablets and desktops — v1.8.0
 - [ ] Verify on hardware: setup-mode QR screen, captive portal pop-up, Wi-Fi retry from setup mode, 5 s button hold
 - [x] Save several Volumio servers and switch between them from the buttons (hold Down 2 s) or the dashboard — v1.10.0
-- [x] Find Volumio over mDNS (`_Volumio._tcp`) from the buttons (hold Up 2 s) or the dashboard — v1.10.0
-- [x] Auto-switch to another saved or found server when the one in use stops answering — v1.10.0
-- [ ] Verify on hardware: 2 s holds on Up and Down, the search and switch screens, mDNS search on a home network and a phone hotspot, auto-switch timing, upgrade from v1.9 settings
+- [x] Keep showing a track as playing when Volumio 4 reports stop but the track is still moving — v1.10.0
+- [x] Format line without kbps: source, sample rate and bit depth (`TIDAL 44.1 kHz 16 bit`) — v1.10.0
+- [ ] Find Volumio over mDNS (`_Volumio._tcp`) and auto-switch when the server in use stops answering (left out of v1.10.0)
+- [x] Verify on hardware: switching servers from the dashboard, a laptop Volumio over a phone hotspot, upgrade from v1.9 settings — v1.10.0
+- [ ] Verify on hardware: the 2 s hold on Down and the switch screen
 
 - [ ] Verify album art for local files (`mpd`) and Spotify (`spop`/`volspotconnect2`). Only Tidal is exercised today
 - [ ] Make flashing and booting over USB work without manual button presses
